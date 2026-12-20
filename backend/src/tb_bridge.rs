@@ -296,7 +296,7 @@ impl Ingest {
     async fn ingest_d1_relay(&self, tb_id: &str, ts: i64) {
         const LABELS: [&str; 12] = ["ace-0.1","ace-0.1-eth-0.1","ace-0.1-eth-0.3","ace-0.1-eth-1","ace-0.3","ace-0.3-eth-0.1","ace-1","ace-1-eth-0.1","air","eth-0.1","eth-0.3","eth-1"];
         let (Some(tenant), Some(device), Some(at)) = (&self.iot5_tenant, self.tb_names.get(tb_id), chrono::DateTime::from_timestamp_millis(ts)) else { return };
-        let device = &device.to_lowercase(); // slug IoT5 hanya huruf kecil: DAQ01 -> daq01
+        let device = &device.to_lowercase().chars().map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() { c } else { '-' }).collect::<String>(); // slug IoT5 hanya huruf kecil: DAQ01 -> daq01
         let latest = self.st.d1_relay_latest.read().await.clone().unwrap_or_default();
         let label = latest["label"].as_str().unwrap_or_default().to_string();
         let sample = latest["sample_id"].as_str().unwrap_or_default().to_string();
