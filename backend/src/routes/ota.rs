@@ -13,6 +13,7 @@ use axum::{
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 fn tb(st: &Shared) -> Result<&ThingsBoard, ApiError> {
     st.tb.as_ref().ok_or_else(|| ApiError::unavailable("ThingsBoard belum dikonfigurasi (set TB_URL dan kredensial)"))
@@ -52,6 +53,7 @@ pub async fn upload(State(st): State<Shared>, h: HeaderMap, mut mp: Multipart) -
     let tb = tb(&st)?;
     let (mut file, mut file_name, mut version, mut device_id, mut title, mut assign) =
         (None::<Vec<u8>>, String::from("firmware.bin"), None, None, None, true);
+    let mut expected_sha256 = None;
     while let Some(field) = mp.next_field().await.map_err(|e| ApiError::bad_request(e.to_string()))? {
         match field.name().unwrap_or_default() {
             "file" => {
@@ -64,10 +66,15 @@ pub async fn upload(State(st): State<Shared>, h: HeaderMap, mut mp: Multipart) -
             "device_id" => device_id = Some(field.text().await.unwrap_or_default().trim().to_string()),
             "title" => title = Some(field.text().await.unwrap_or_default().trim().to_string()),
             "assign" => assign = field.text().await.unwrap_or_default().trim() != "false",
+            "sha256" => expected_sha256 = Some(field.text().await.unwrap_or_default().trim().to_ascii_lowercase()),
             _ => {}
         }
     }
     let file = file.ok_or_else(|| ApiError::bad_request("File firmware (.bin) belum dipilih"))?;
+    let sha256 = hex::encode(Sha256::digest(&file));
+    if expected_sha256.as_ref().is_some_and(|given| given != &sha256) {
+        return Err(ApiError::bad_request("SHA-256 firmware berbeda dari file yang diterima"));
+    }
     let version = version.filter(|v| !v.is_empty()).ok_or_else(|| ApiError::bad_request("Versi firmware wajib diisi"))?;
     let device_id = device_id.filter(|v| !v.is_empty()).ok_or_else(|| ApiError::bad_request("Pilih perangkat tujuan"))?;
     let title = title.filter(|v| !v.is_empty()).unwrap_or_else(|| st.cfg.fw_title.clone());
@@ -93,7 +100,7 @@ pub async fn upload(State(st): State<Shared>, h: HeaderMap, mut mp: Multipart) -
         tb.assign(&dev, &pkg.id).await?;
         push_check(&st, &device_id).await;
     }
-    Ok(Json(json!({ "ok": true, "package": pkg, "assigned": assign })))
+    Ok(Json(json!({ "ok": true, "package": pkg, "assigned": assign, "sha256": sha256 })))
 }
 
 #[derive(Deserialize)]

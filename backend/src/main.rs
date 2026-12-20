@@ -9,6 +9,7 @@
 mod config;
 mod error;
 mod iot5;
+mod ota_campaign;
 mod models;
 mod routes;
 mod state;
@@ -76,6 +77,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/readings", post(device::reading))
         .route("/iot5/inference", post(iot5::receive).layer(DefaultBodyLimit::max(64 * 1024)))
         .route("/iot5/status", get(iot5::status))
+        .route("/iot5/monitor", get(iot5::monitoring))
+        .route("/iot5/report", get(iot5::report_metadata))
+        .route("/iot5/dead-letters", get(iot5::dead_letters))
+        .route("/iot5/ota/history", get(iot5::ota_history))
+        .route("/iot5/ota/campaign", post(ota_campaign::start).layer(DefaultBodyLimit::max(3 * 1024 * 1024)))
         // ── dashboard: baca ──
         .route("/health", get(|| async { "ok" }))
         .route("/status", get(dashboard::status))

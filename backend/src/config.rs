@@ -64,12 +64,12 @@ impl Config {
             api_key: var("TB_API_KEY"),
         });
         let device_key = var("DEVICE_API_KEY").unwrap_or_else(|| {
-            tracing::warn!("DEVICE_API_KEY belum diset — memakai default 'dev-device-key' (JANGAN untuk publik)");
-            "dev-device-key".into()
+            tracing::warn!("DEVICE_API_KEY belum diset — endpoint perangkat dinonaktifkan");
+            String::new()
         });
         let operator_key = var("OPERATOR_KEY").unwrap_or_else(|| {
-            tracing::warn!("OPERATOR_KEY belum diset — memakai default 'dev-operator' (JANGAN untuk publik)");
-            "dev-operator".into()
+            tracing::warn!("OPERATOR_KEY belum diset — endpoint operator dinonaktifkan");
+            String::new()
         });
         Self {
             port: var("PORT").and_then(|p| p.parse().ok()).unwrap_or(3000),

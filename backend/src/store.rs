@@ -7,9 +7,10 @@
 
 use crate::config::DbConfig;
 use crate::models::*;
-use crate::iot5::{DeadLetter, Inference, VERSION};
+use crate::iot5::{rejection_code, DeadLetter, Inference, LogFilter, VERSION};
 use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, NaiveDateTime, Utc};
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -99,7 +100,7 @@ impl Store {
                 if d.iot5_inference.contains_key(&key) {
                     return Ok(false);
                 }
-                d.iot5_inference.insert(key, message.value.clone());
+                d.iot5_inference.insert(key, (message.effective_at, received_at, message.value.clone()));
                 Ok(true)
             }
         }
@@ -126,6 +127,68 @@ impl Store {
             Store::Mem(m) => {
                 let d = m.data.lock().unwrap();
                 Ok((d.iot5_inference.len() as i64, d.iot5_dead_letters.len() as i64))
+            }
+        }
+    }
+
+    pub async fn record_iot5_attempt(&self, device: &str, at: DateTime<Utc>, mode: Option<&str>, synthetic: Option<bool>, outcome: &str) -> Result<()> {
+        if let Store::Sql(db) = self {
+            return db.record_iot5_attempt(device, at, mode, synthetic, outcome).await;
+        }
+        Ok(())
+    }
+
+    pub async fn iot5_log(&self, q: &LogFilter) -> Result<Vec<Value>> {
+        match self {
+            Store::Sql(db) => db.iot5_log(q).await,
+            Store::Mem(m) => {
+                let d = m.data.lock().unwrap();
+                let mut rows: Vec<_> = d.iot5_inference.values().filter(|(at, _, value)| {
+                    in_window(*at, q) && q.mode.as_ref().is_none_or(|x| value["mode"].as_str() == Some(x))
+                        && q.synthetic.is_none_or(|x| value["synthetic"].as_bool() == Some(x))
+                        && q.device.as_ref().is_none_or(|x| value["device_id"].as_str() == Some(x))
+                }).collect();
+                rows.sort_by_key(|(at, received, v)| (std::cmp::Reverse((*at, *received)), v["msg_id"].as_str()));
+                Ok(rows.into_iter().take(200).map(|(at, received, p)| inference_row(*at, *received, p)).collect())
+            }
+        }
+    }
+
+    pub async fn iot5_dead_log(&self, q: &LogFilter, payload: bool) -> Result<Vec<Value>> {
+        match self {
+            Store::Sql(db) => db.iot5_dead_log(q, payload).await,
+            Store::Mem(m) => Ok(m.data.lock().unwrap().iot5_dead_letters.iter().rev()
+                .filter(|(topic, at, _, _)| in_window(*at, q)
+                    && q.device.as_deref().is_none_or(|id| topic.split('/').nth(2) == Some(id)))
+                .take(50).map(|(topic, at, reason, body)| dead_row(topic, *at, reason, payload.then_some(body.as_slice())))
+                .collect()),
+        }
+    }
+
+    pub async fn save_iot5_event(&self, device: &str, msg_id: &str, kind: &str, at: DateTime<Utc>, value: &Value) -> Result<bool> {
+        match self {
+            Store::Sql(db) => db.save_iot5_event(device, msg_id, kind, at, value).await,
+            Store::Mem(m) => {
+                let mut store = m.data.lock().unwrap();
+                let key = (device.into(), msg_id.into());
+                if let std::collections::hash_map::Entry::Vacant(entry) = store.iot5_events.entry(key) {
+                    entry.insert((kind.into(), at, value.clone()));
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+        }
+    }
+
+    pub async fn iot5_events(&self, kind: &str, device: Option<&str>) -> Result<Vec<Value>> {
+        match self {
+            Store::Sql(db) => db.iot5_events(kind, device).await,
+            Store::Mem(m) => {
+                let d = m.data.lock().unwrap();
+                let mut rows: Vec<_> = d.iot5_events.iter().filter(|((id, _), (k, _, _))|
+                    k == kind && device.is_none_or(|device| id == device)).map(|(_, row)| row).collect();
+                rows.sort_by_key(|(_, at, _)| std::cmp::Reverse(*at));
+                Ok(rows.into_iter().take(200).map(|(_, at, p)| json!({"received_at": at, "payload": p})).collect())
             }
         }
     }
@@ -278,7 +341,8 @@ fn session_from_reading(r: &Reading) -> Session {
 
 #[derive(Default)]
 pub struct MemData {
-    iot5_inference: HashMap<(String, String), serde_json::Value>,
+    iot5_inference: HashMap<(String, String), (DateTime<Utc>, DateTime<Utc>, Value)>,
+    iot5_events: HashMap<(String, String), (String, DateTime<Utc>, Value)>,
     iot5_dead_letters: Vec<(String, DateTime<Utc>, String, Vec<u8>)>,
     sessions: Vec<Session>,
     readings: HashMap<String, Reading>,
@@ -428,6 +492,24 @@ const SESSION_COLS: &str = "s.measurement_id, s.device_id, s.daq_id, s.batch_id,
     s.divider_ratio, s.notes, s.qc_flag, s.status, s.dry_run, s.error, s.samples_received, \
     s.created_at, s.started_at, s.finished_at";
 
+fn in_window(at: DateTime<Utc>, q: &LogFilter) -> bool {
+    q.from.is_none_or(|x| at >= x) && q.to.is_none_or(|x| at < x)
+}
+
+fn inference_row(at: DateTime<Utc>, received: DateTime<Utc>, payload: &Value) -> Value {
+    json!({"effective_at": at, "received_at": received, "payload": payload})
+}
+
+fn dead_row(topic: &str, at: DateTime<Utc>, reason: &str, payload: Option<&[u8]>) -> Value {
+    let mut result = json!({"topic": topic, "received_at": at, "reason": reason,
+        "code": rejection_code(reason), "expected_version": VERSION});
+    if let Some(body) = payload {
+        result["payload_utf8"] = json!(std::str::from_utf8(body).ok());
+        result["payload_hex"] = json!(hex::encode(body));
+    }
+    result
+}
+
 impl SqlStore {
     pub fn new(cfg: DbConfig) -> Self {
         Self { cfg, idle: Mutex::new(Vec::new()), limit: Semaphore::new(8) }
@@ -523,6 +605,74 @@ impl SqlStore {
             ).await?.into_first_result().await?;
             let row = rows.first().ok_or_else(|| anyhow!("hasil hitung IoT5 kosong"))?;
             Ok((row.get::<i64, _>("stored").unwrap_or(0), row.get::<i64, _>("dead_letters").unwrap_or(0)))
+        })
+    }
+
+    async fn record_iot5_attempt(&self, device: &str, at: DateTime<Utc>, mode: Option<&str>, synthetic: Option<bool>, outcome: &str) -> Result<()> {
+        with_conn!(self, c, {
+            c.execute("INSERT INTO dbo.iot5_ingestion (device_id,received_at,mode,synthetic,outcome)
+                VALUES (@P1,@P2,@P3,@P4,@P5)", &[&device,&at.naive_utc(),&mode,&synthetic,&outcome]).await?;
+            Ok(())
+        })
+    }
+
+    async fn iot5_log(&self, q: &LogFilter) -> Result<Vec<Value>> {
+        let (from, to) = (q.from.map(|x| x.naive_utc()), q.to.map(|x| x.naive_utc()));
+        with_conn!(self, c, {
+            let rows = c.query("SELECT TOP (200) effective_at, received_at, payload FROM dbo.iot5_inference
+                WHERE (@P1 IS NULL OR effective_at >= @P1) AND (@P2 IS NULL OR effective_at < @P2)
+                  AND (@P3 IS NULL OR mode = @P3) AND (@P4 IS NULL OR synthetic = @P4)
+                  AND (@P5 IS NULL OR device_id = @P5)
+                ORDER BY effective_at DESC, received_at DESC, device_id, msg_id",
+                &[&from, &to, &q.mode, &q.synthetic, &q.device]).await?.into_first_result().await?;
+            rows.iter().map(|row| {
+                let at = row.get::<NaiveDateTime, _>(0).context("effective_at kosong")?.and_utc();
+                let received = row.get::<NaiveDateTime, _>(1).context("received_at kosong")?.and_utc();
+                let payload = serde_json::from_str(row.get::<&str, _>(2).context("payload kosong")?)?;
+                Ok(inference_row(at, received, &payload))
+            }).collect()
+        })
+    }
+
+    async fn iot5_dead_log(&self, q: &LogFilter, payload: bool) -> Result<Vec<Value>> {
+        let (from, to) = (q.from.map(|x| x.naive_utc()), q.to.map(|x| x.naive_utc()));
+        let device = q.device.as_ref().map(|id| format!("iot5/%/{id}/%"));
+        with_conn!(self, c, {
+            let rows = c.query("SELECT TOP (50) topic, received_at, reason,
+                    CASE WHEN @P4 = 1 THEN payload ELSE NULL END AS payload FROM dbo.iot5_dead_letter
+                WHERE (@P1 IS NULL OR received_at >= @P1) AND (@P2 IS NULL OR received_at < @P2)
+                  AND (@P3 IS NULL OR topic LIKE @P3)
+                ORDER BY received_at DESC, id DESC", &[&from, &to, &device, &payload])
+                .await?.into_first_result().await?;
+            rows.iter().map(|row| Ok(dead_row(row.get(0).context("topic kosong")?,
+                row.get::<NaiveDateTime, _>(1).context("received_at kosong")?.and_utc(),
+                row.get(2).context("reason kosong")?, row.get(3)))).collect()
+        })
+    }
+
+    async fn save_iot5_event(&self, device: &str, msg_id: &str, kind: &str, at: DateTime<Utc>, value: &Value) -> Result<bool> {
+        let at = at.naive_utc();
+        let synthetic = value["synthetic"].as_bool().unwrap_or(true);
+        let payload = value.to_string();
+        with_conn!(self, c, {
+            let result = c.execute("INSERT INTO dbo.iot5_device_event (device_id,msg_id,kind,received_at,synthetic,payload)
+                SELECT @P1,@P2,@P3,@P4,@P5,@P6 WHERE NOT EXISTS
+                (SELECT 1 FROM dbo.iot5_device_event WITH (UPDLOCK,HOLDLOCK) WHERE device_id=@P1 AND msg_id=@P2)",
+                &[&device,&msg_id,&kind,&at,&synthetic,&payload]).await?;
+            Ok(result.total() != 0)
+        })
+    }
+
+    async fn iot5_events(&self, kind: &str, device: Option<&str>) -> Result<Vec<Value>> {
+        with_conn!(self, c, {
+            let rows = c.query("SELECT TOP (200) received_at,payload FROM dbo.iot5_device_event
+                WHERE kind=@P1 AND (@P2 IS NULL OR device_id=@P2) ORDER BY received_at DESC,id DESC",
+                &[&kind, &device]).await?.into_first_result().await?;
+            rows.iter().map(|row| {
+                let at = row.get::<NaiveDateTime,_>(0).context("received_at kosong")?.and_utc();
+                let value: Value = serde_json::from_str(row.get::<&str,_>(1).context("payload kosong")?)?;
+                Ok(json!({"received_at": at,"payload": value}))
+            }).collect()
         })
     }
 

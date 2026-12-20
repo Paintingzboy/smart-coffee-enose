@@ -33,8 +33,8 @@ const KEY_D1_SAMPLE_ID: &str = "d1_sample_id";
 const KEY_D1_LABEL: &str = "d1_label";
 const KEY_D1_INFERENCE_US: &str = "d1_inference_us";
 const KEY_IOT5: &str = "iot5_inference";
-const LEGACY_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source";
-const ALL_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,iot5_inference";
+const LEGACY_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,d1_sample_id,d1_label,d1_inference_us";
+const ALL_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,d1_sample_id,d1_label,d1_inference_us,iot5_inference,iot5_ota_status,iot5_ota_ack,iot5_state,iot5_raw,iot5_health,iot5_alarm";
 
 const RPC_METHOD: &str = "enose_cmd";
 const RPC_RESEND: Duration = Duration::from_secs(4);
@@ -217,7 +217,7 @@ impl Ingest {
         }
         *slot = ts;
         if key == KEY_D1_SOURCE {
-            if value.trim_matches('"') == D1_BLE_SOURCE || value.trim_matches('"') == D1_PHONE_TO_ESP_SOURCE {
+            if matches!(value.trim_matches('"'), D1_BLE_SOURCE | D1_PHONE_TO_ESP_SOURCE | "iot5_ble_android") {
                 if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {
                     let age = Utc::now() - at;
                     if age >= chrono::TimeDelta::zero() && age < D1_RELAY_STATUS_WINDOW {
@@ -256,6 +256,21 @@ impl Ingest {
             }
         }
         if key == KEY_HEARTBEAT && now_ms() - ts > HB_MAX_AGE_MS {
+            return;
+        }
+        if key == "iot5_ota_ack" {
+            if let Some(device) = self.tb_names.get(tb_id) {
+                self.st.ota_campaigns.ack(device, &value);
+            }
+            return;
+        }
+        if let Some(kind) = match key { "iot5_ota_status" => Some("ota"), "iot5_state" => Some("state"),
+            "iot5_raw" => Some("raw"), "iot5_health" => Some("health"), "iot5_alarm" => Some("alarm"), _ => None } {
+            if let (Some(tenant), Some(device), Some(at)) = (&self.iot5_tenant, self.tb_names.get(tb_id), chrono::DateTime::from_timestamp_millis(ts)) {
+                if let Err(error) = crate::iot5::device_event(&self.st, tenant, device, kind, value.as_bytes(), at).await {
+                    tracing::warn!("Gagal menyimpan event IoT5 {kind}: {error:#}");
+                }
+            }
             return;
         }
         let iot5_topic = if key == KEY_IOT5 {

@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "IoT5 v1.0 ? telemetry/inference",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "schema_version",
     "device_id",
