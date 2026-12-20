@@ -82,7 +82,7 @@ struct Ingest {
 }
 
 async fn telemetry_loop(st: Shared, routes: Routes) {
-    let iot5_tenant = std::env::var("IOT5_TENANT").ok().filter(|name| crate::iot5::slug(name));
+    let iot5_tenant = std::env::var("IOT5_TENANT").ok().filter(|name| crate::iot5::slug(name)).or_else(|| Some("its-iot5".to_string()));
     let mut ing = Ingest {
         st, routes, last_ts: HashMap::new(), start_ms: now_ms(), retry: Vec::new(),
         iot5_tenant, tb_names: HashMap::new(),
@@ -302,6 +302,7 @@ impl Ingest {
         let sample = latest["sample_id"].as_str().unwrap_or_default().to_string();
         let us = latest["inference_us"].as_u64().or_else(|| latest["inference_us"].as_str().and_then(|v| v.parse().ok()));
         let (Some(idx), Some(us)) = (LABELS.iter().position(|l| *l == label), us) else { return };
+        tracing::info!("Relay D1: sample={sample} label={label} us={us} ts_ok={}", ["ts_sample_id", "ts_label", "ts_inference_us"].iter().all(|k| latest[*k].as_i64() == Some(ts)));
         if sample.is_empty() || !["ts_sample_id", "ts_label", "ts_inference_us"].iter().all(|k| latest[*k].as_i64() == Some(ts)) { return; }
         // Skor tidak dikirim HP; one-hot hanya penanda kelas terpilih, bukan keyakinan model.
         let skor: Vec<f64> = (0..LABELS.len()).map(|i| if i == idx { 1.0 } else { 0.0 }).collect();
