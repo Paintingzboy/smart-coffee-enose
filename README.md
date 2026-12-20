@@ -81,3 +81,7 @@ Kunci operator default saat lokal: `dev-operator`. Untuk mode satu port (seperti
 - `.env` **tidak boleh** di-commit (sudah di `.gitignore`). Ganti password Azure SQL lama yang sempat ada di ZIP.
 - Pengunjung umum hanya bisa **melihat**. Aksi kontrol butuh `OPERATOR_KEY`; ESP32 login MQTT dengan access token device ThingsBoard (`TB_TOKEN`). `DEVICE_API_KEY` hanya untuk endpoint HTTP lama (simulator).
 - Firmware memverifikasi sertifikat TLS (MQTT & HTTPS) dengan CA bundle ESP-IDF.
+
+## Integrasi penugasan IoT 5A?5C
+
+Lihat [status integrasi dan cara uji lokal](docs/IOT5.md) untuk skema inferensi v1.0, draf kontrak, dan pekerjaan yang masih terbuka.

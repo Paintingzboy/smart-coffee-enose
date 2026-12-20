@@ -8,6 +8,7 @@
 
 mod config;
 mod error;
+mod iot5;
 mod models;
 mod routes;
 mod state;
@@ -73,6 +74,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/device/samples", post(device::samples))
         .route("/device/event", post(device::event))
         .route("/readings", post(device::reading))
+        .route("/iot5/inference", post(iot5::receive).layer(DefaultBodyLimit::max(64 * 1024)))
+        .route("/iot5/status", get(iot5::status))
         // ── dashboard: baca ──
         .route("/health", get(|| async { "ok" }))
         .route("/status", get(dashboard::status))

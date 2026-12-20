@@ -10,6 +10,18 @@ rust-version = "1.82"
 name = "teknologi-io-t-a"
 harness = false
 
+[[bin]]
+name = "d1-access-point"
+path = "src/d1_access_point.rs"
+required-features = ["d1_access_point"]
+harness = false
+
+[[bin]]
+name = "d1-ble"
+path = "src/d1_ble.rs"
+required-features = ["d1_ble"]
+harness = false
+
 [profile.release]
 opt-level = "s"
 
@@ -25,6 +37,9 @@ esp-idf-svc = { git = "https://github.com/esp-rs/esp-idf.git" }
 [features]
 # Aktifkan setelah library Edge Impulse ditautkan: cargo build --release --features ei_integrated
 ei_integrated = []
+d1_replay_only = []
+d1_access_point = []
+d1_ble = []
 
 [dependencies]
 log        = "0.4"

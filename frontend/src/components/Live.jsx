@@ -20,15 +20,21 @@ function StatusCell({ icon: Icon, name, tone, value, detail }) {
 
 export function StatusBar({ status, device, error }) {
   const db = status?.database, tb = status?.thingsboard, be = status?.backend
+  const relay = !device?.online && !error ? status?.d1_relay : null
   const st = DEVICE_STATES[device?.state] || { label: device?.state || '—', tone: 'neutral' }
+  const connection = relay
+    ? { tone: 'ok', value: 'Terhubung via Bluetooth', detail: `Demo D1 · hasil diterima ${ago(relay.seconds_since_seen)}` }
+    : {
+        tone: !device ? 'neutral' : device.online ? (st.tone === 'danger' ? 'danger' : 'ok') : 'danger',
+        value: !device ? 'Belum terhubung' : device.online ? `Online · ${st.label}` : 'Offline',
+        detail: device ? `RSSI ${device.rssi ?? '—'} dBm · terakhir ${ago(device.seconds_since_seen)}` : 'Nyalakan ESP32 — muncul otomatis di sini',
+      }
   return (
     <div className="panel grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*:nth-child(2)]:sm:border-l [&>*:nth-child(3)]:sm:border-t [&>*:nth-child(4)]:sm:border-l [&>*:nth-child(4)]:sm:border-t lg:[&>*]:!border-t-0 lg:[&>*:nth-child(3)]:!border-l lg:[&>*:nth-child(2)]:!border-l">
       <StatusCell
         icon={Cpu}
-        name={`ESP32-S3 ${device?.device_id || ''}`}
-        tone={!device ? 'neutral' : device.online ? (st.tone === 'danger' ? 'danger' : 'ok') : 'danger'}
-        value={!device ? 'Belum terhubung' : device.online ? `Online · ${st.label}` : 'Offline'}
-        detail={device ? `RSSI ${device.rssi ?? '—'} dBm · terakhir ${ago(device.seconds_since_seen)}` : 'Nyalakan ESP32 — muncul otomatis di sini'}
+        name={relay ? 'ESP32-S3' : `ESP32-S3 ${device?.device_id || ''}`}
+        {...connection}
       />
       <StatusCell
         icon={Server}

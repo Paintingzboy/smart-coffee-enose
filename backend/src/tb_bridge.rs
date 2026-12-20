@@ -10,7 +10,7 @@
 
 use crate::models::*;
 use crate::routes::device;
-use crate::state::Shared;
+use crate::state::{Shared, D1_RELAY_STATUS_WINDOW};
 use anyhow::{anyhow, Context, Result};
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
@@ -26,7 +26,11 @@ const KEY_HEARTBEAT: &str = "enose_hb";
 const KEY_SAMPLES: &str = "enose_samples";
 const KEY_EVENT: &str = "enose_event";
 const KEY_READING: &str = "enose_reading";
-const KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading";
+const KEY_D1_SOURCE: &str = "d1_source";
+const D1_BLE_SOURCE: &str = "uci_replay_ble_android";
+const KEY_IOT5: &str = "iot5_inference";
+const LEGACY_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source";
+const ALL_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,iot5_inference";
 
 const RPC_METHOD: &str = "enose_cmd";
 const RPC_RESEND: Duration = Duration::from_secs(4);
@@ -43,6 +47,7 @@ struct Retry {
     key: String,
     value: String,
     attempts: u32,
+    iot5_topic: Option<String>,
 }
 
 pub fn start(st: Shared) {
@@ -68,10 +73,16 @@ struct Ingest {
     last_ts: HashMap<(String, String), i64>,
     start_ms: i64,
     retry: Vec<Retry>,
+    iot5_tenant: Option<String>,
+    tb_names: HashMap<String, String>,
 }
 
 async fn telemetry_loop(st: Shared, routes: Routes) {
-    let mut ing = Ingest { st, routes, last_ts: HashMap::new(), start_ms: now_ms(), retry: Vec::new() };
+    let iot5_tenant = std::env::var("IOT5_TENANT").ok().filter(|name| crate::iot5::slug(name));
+    let mut ing = Ingest {
+        st, routes, last_ts: HashMap::new(), start_ms: now_ms(), retry: Vec::new(),
+        iot5_tenant, tb_names: HashMap::new(),
+    };
     let mut backoff = 2u64;
     loop {
         let t0 = Instant::now();
@@ -102,6 +113,8 @@ async fn session(ing: &mut Ingest) -> Result<()> {
         }
     }
 
+    ing.tb_names = devices.iter().cloned().collect();
+    let keys = if ing.iot5_tenant.is_some() { ALL_KEYS } else { LEGACY_KEYS };
     let (mut ws, _) = tokio_tungstenite::connect_async(tb.ws_url()).await.context("WebSocket ThingsBoard")?;
     let mut subs: HashMap<i64, String> = HashMap::new();
     let cmds: Vec<Value> = devices
@@ -111,7 +124,7 @@ async fn session(ing: &mut Ingest) -> Result<()> {
             let cmd_id = i as i64 + 1;
             subs.insert(cmd_id, id.clone());
             json!({ "type": "TIMESERIES", "entityType": "DEVICE", "entityId": id,
-                    "scope": "LATEST_TELEMETRY", "cmdId": cmd_id, "keys": KEYS })
+                    "scope": "LATEST_TELEMETRY", "cmdId": cmd_id, "keys": keys })
         })
         .collect();
     ws.send(Message::Text(json!({ "authCmd": { "cmdId": 0, "token": jwt }, "cmds": cmds }).to_string().into()))
@@ -122,13 +135,13 @@ async fn session(ing: &mut Ingest) -> Result<()> {
     // Kejar pesan yang masuk selama WebSocket putus (pesan WS baru tertahan di socket sementara itu).
     let now = now_ms();
     for (id, _) in &devices {
-        let from = KEYS
+        let from = keys
             .split(',')
             .map(|k| ing.last_ts.get(&(id.clone(), k.to_string())).copied().unwrap_or(ing.start_ms))
             .min()
             .unwrap_or(ing.start_ms);
         if now - from > 1000 {
-            match tb.history(id, KEYS, from + 1, now).await {
+            match tb.history(id, keys, from + 1, now).await {
                 Ok(items) => {
                     for (k, ts, v) in items {
                         ing.handle(id, &k, ts, v).await;
@@ -199,20 +212,39 @@ impl Ingest {
             return; // sudah diproses / nilai lama saat berlangganan
         }
         *slot = ts;
+        if key == KEY_D1_SOURCE {
+            if value == D1_BLE_SOURCE {
+                if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {
+                    let age = Utc::now() - at;
+                    if age >= chrono::TimeDelta::zero() && age < D1_RELAY_STATUS_WINDOW {
+                        let mut last_seen = self.st.d1_relay_last_seen.write().await;
+                        *last_seen = (*last_seen).max(Some(at));
+                    }
+                }
+            }
+            return;
+        }
         if key == KEY_HEARTBEAT && now_ms() - ts > HB_MAX_AGE_MS {
             return;
         }
-        if let Err(e) = process(&self.st, &self.routes, tb_id, key, &value).await {
+        let iot5_topic = if key == KEY_IOT5 {
+            let Some(tenant) = &self.iot5_tenant else { return };
+            let Some(name) = self.tb_names.get(tb_id) else { return };
+            Some(format!("iot5/{tenant}/{name}/telemetry/inference"))
+        } else {
+            None
+        };
+        if let Err(e) = process(&self.st, &self.routes, tb_id, key, &value, iot5_topic.as_deref()).await {
             tracing::warn!("Telemetry {key} dari device TB {tb_id} gagal diproses (dicoba lagi): {e:#}");
             if key != KEY_HEARTBEAT {
-                self.retry.push(Retry { tb_id: tb_id.into(), key: key.into(), value, attempts: 1 });
+                self.retry.push(Retry { tb_id: tb_id.into(), key: key.into(), value, attempts: 1, iot5_topic });
             }
         }
     }
 
     async fn run_retries(&mut self) {
         for mut r in std::mem::take(&mut self.retry) {
-            match process(&self.st, &self.routes, &r.tb_id, &r.key, &r.value).await {
+            match process(&self.st, &self.routes, &r.tb_id, &r.key, &r.value, r.iot5_topic.as_deref()).await {
                 Ok(()) => tracing::info!("Telemetry {} tertunda berhasil diproses", r.key),
                 Err(e) if r.attempts >= RETRY_MAX => {
                     tracing::error!("Telemetry {} dibuang setelah {} percobaan: {e:#}", r.key, r.attempts)
@@ -226,7 +258,11 @@ impl Ingest {
     }
 }
 
-async fn process(st: &Shared, routes: &Routes, tb_id: &str, key: &str, value: &str) -> Result<()> {
+async fn process(st: &Shared, routes: &Routes, tb_id: &str, key: &str, value: &str, iot5_topic: Option<&str>) -> Result<()> {
+    if let Some(topic) = iot5_topic {
+        crate::iot5::ingest(st, topic, value.as_bytes()).await?;
+        return Ok(());
+    }
     let api = |e: crate::error::ApiError| anyhow!("{} {}", e.status, e.message);
     match key {
         KEY_HEARTBEAT => {

@@ -14,9 +14,11 @@ mod config;
 mod dht22;
 mod ei_model;
 mod features;
+mod model;
 mod mqtt;
 mod net;
 mod ota;
+mod replay_d1;
 mod shared;
 
 use anyhow::{anyhow, Result};
@@ -52,6 +54,10 @@ fn main() {
 }
 
 fn run() -> Result<()> {
+    if cfg!(feature = "d1_replay_only") {
+        return run_d1_offline();
+    }
+
     info!("Smart Coffee E-Nose {FW_TITLE} v{FW_VERSION} — {DEVICE_ID} → {TB_MQTT_URL}");
     let model = ei_model::EiModel::new();
     let shared = Shared::new(model.is_ready());
@@ -110,6 +116,9 @@ fn run() -> Result<()> {
     let serial_tx = cmd_tx.clone();
     thread::Builder::new().stack_size(6 * 1024).spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if process_d1_line(line.trim()) {
+                continue;
+            }
             let parts: Vec<&str> = line.trim().split('|').collect();
             if parts.len() == 9 && parts[0] == "START" && parts[1..].iter().all(|v| !v.is_empty()) {
                 let meta = MeasurementMeta {
@@ -135,4 +144,36 @@ fn run() -> Result<()> {
     let _ = acq_handle.join();
     let _ = net_handle.join();
     Err(anyhow!("thread utama berhenti"))
+}
+
+fn run_d1_offline() -> Result<()> {
+    use esp_idf_svc::sys::{
+        uart_driver_install, uart_vfs_dev_use_driver, EspError, CONFIG_ESP_CONSOLE_UART_NUM,
+    };
+
+    // The default UART VFS reads without waiting. Replay commands arrive over
+    // several UART FIFO reads, so install the buffered driver before reading stdin.
+    let uart = CONFIG_ESP_CONSOLE_UART_NUM;
+    // SAFETY: This mode owns the console UART. With no event queue, the queue
+    // output pointer may be null. ESP-IDF checks the buffer sizes and UART index.
+    unsafe {
+        EspError::convert(uart_driver_install(uart, 8192, 0, 0, std::ptr::null_mut(), 0))?;
+        uart_vfs_dev_use_driver(uart as _);
+    }
+    info!("Replay D1 offline siap menerima perintah serial");
+    for line in std::io::stdin().lock().lines() {
+        process_d1_line(line?.trim());
+    }
+    Err(anyhow!("Input replay D1 ditutup"))
+}
+
+fn process_d1_line(line: &str) -> bool {
+    let Some(command) = line.strip_prefix("D1|") else {
+        return false;
+    };
+    match replay_d1::serial_result(command) {
+        Ok(result) => println!("{result}"),
+        Err(reason) => warn!("Replay D1: {reason}"),
+    }
+    true
 }

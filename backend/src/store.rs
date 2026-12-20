@@ -7,6 +7,7 @@
 
 use crate::config::DbConfig;
 use crate::models::*;
+use crate::iot5::{DeadLetter, Inference, VERSION};
 use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use std::collections::{BTreeMap, HashMap};
@@ -85,6 +86,46 @@ impl Store {
                     d.readings.len() as i64,
                     d.samples.values().map(|v| v.len() as i64).sum(),
                 ))
+            }
+        }
+    }
+
+    pub async fn save_iot5(&self, topic: &str, received_at: DateTime<Utc>, message: &Inference) -> Result<bool> {
+        match self {
+            Store::Sql(db) => db.save_iot5(topic, received_at, message).await,
+            Store::Mem(m) => {
+                let mut d = m.data.lock().unwrap();
+                let key = (message.device_id.clone(), message.msg_id.clone());
+                if d.iot5_inference.contains_key(&key) {
+                    return Ok(false);
+                }
+                d.iot5_inference.insert(key, message.value.clone());
+                Ok(true)
+            }
+        }
+    }
+
+    pub async fn save_iot5_dead_letter(&self, letter: &DeadLetter<'_>) -> Result<()> {
+        match self {
+            Store::Sql(db) => db.save_iot5_dead_letter(letter).await,
+            Store::Mem(m) => {
+                m.data.lock().unwrap().iot5_dead_letters.push((
+                    letter.topic.into(),
+                    letter.received_at,
+                    letter.reason.into(),
+                    letter.payload.into(),
+                ));
+                Ok(())
+            }
+        }
+    }
+
+    pub async fn iot5_totals(&self) -> Result<(i64, i64)> {
+        match self {
+            Store::Sql(db) => db.iot5_totals().await,
+            Store::Mem(m) => {
+                let d = m.data.lock().unwrap();
+                Ok((d.iot5_inference.len() as i64, d.iot5_dead_letters.len() as i64))
             }
         }
     }
@@ -237,6 +278,8 @@ fn session_from_reading(r: &Reading) -> Session {
 
 #[derive(Default)]
 pub struct MemData {
+    iot5_inference: HashMap<(String, String), serde_json::Value>,
+    iot5_dead_letters: Vec<(String, DateTime<Utc>, String, Vec<u8>)>,
     sessions: Vec<Session>,
     readings: HashMap<String, Reading>,
     samples: HashMap<String, BTreeMap<i32, SampleRow>>,
@@ -435,10 +478,51 @@ impl SqlStore {
 
     async fn migrate(&self) -> Result<()> {
         with_conn!(self, c, {
-            for sql in MIGRATIONS {
+            for sql in MIGRATIONS.iter().chain([&include_str!("../migrations/iot5-v1.sql")]) {
                 c.execute(*sql, &[]).await.with_context(|| format!("Migrasi gagal: {}", &sql[..60.min(sql.len())]))?;
             }
             Ok(())
+        })
+    }
+
+    async fn save_iot5(&self, topic: &str, received_at: DateTime<Utc>, msg: &Inference) -> Result<bool> {
+        with_conn!(self, c, {
+            let payload = msg.value.to_string();
+            let received = received_at.naive_utc();
+            let effective = msg.effective_at.naive_utc();
+            let result = c.execute(
+                "INSERT INTO dbo.iot5_inference
+                 (device_id, msg_id, topic, schema_version, mode, synthetic, ts_sync, received_at, effective_at, payload)
+                 SELECT @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10
+                 WHERE NOT EXISTS (SELECT 1 FROM dbo.iot5_inference WITH (UPDLOCK, HOLDLOCK)
+                                   WHERE device_id = @P1 AND msg_id = @P2)",
+                &[&msg.device_id, &msg.msg_id, &topic, &VERSION, &msg.mode, &msg.synthetic,
+                  &msg.ts_sync, &received, &effective, &payload],
+            ).await?;
+            Ok(result.total() != 0)
+        })
+    }
+
+    async fn save_iot5_dead_letter(&self, letter: &DeadLetter<'_>) -> Result<()> {
+        with_conn!(self, c, {
+            let received = letter.received_at.naive_utc();
+            c.execute(
+                "INSERT INTO dbo.iot5_dead_letter (topic, expected_version, received_at, reason, payload)
+                 VALUES (@P1, @P2, @P3, @P4, @P5)",
+                &[&letter.topic, &VERSION, &received, &letter.reason, &letter.payload],
+            ).await?;
+            Ok(())
+        })
+    }
+
+    async fn iot5_totals(&self) -> Result<(i64, i64)> {
+        with_conn!(self, c, {
+            let rows = c.simple_query(
+                "SELECT (SELECT COUNT_BIG(*) FROM dbo.iot5_inference) AS stored,
+                        (SELECT COUNT_BIG(*) FROM dbo.iot5_dead_letter) AS dead_letters",
+            ).await?.into_first_result().await?;
+            let row = rows.first().ok_or_else(|| anyhow!("hasil hitung IoT5 kosong"))?;
+            Ok((row.get::<i64, _>("stored").unwrap_or(0), row.get::<i64, _>("dead_letters").unwrap_or(0)))
         })
     }
 

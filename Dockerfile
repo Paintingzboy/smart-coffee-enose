@@ -17,6 +17,8 @@ COPY backend/Cargo.toml backend/Cargo.lock ./
 # cache dependensi: build sekali dengan main kosong
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release && rm -rf src
 COPY backend/src ./src
+COPY backend/contracts ./contracts
+COPY backend/migrations ./migrations
 RUN touch src/main.rs && cargo build --release
 
 # ── 3. Image runtime kecil ─────────────────────────────────────────────
