@@ -252,8 +252,12 @@ impl Ingest {
                 };
                 if !field.is_empty() {
                     map.insert(field.to_string(), serde_json::from_str::<Value>(&value).unwrap_or(json!(value)));
+                    map.insert(format!("ts_{field}"), json!(ts));
                 }
             }
+        }
+        if matches!(key, KEY_D1_SAMPLE_ID | KEY_D1_LABEL | KEY_D1_INFERENCE_US) {
+            self.ingest_d1_relay(tb_id, ts).await;
         }
         if key == KEY_HEARTBEAT && now_ms() - ts > HB_MAX_AGE_MS {
             return;
@@ -285,6 +289,34 @@ impl Ingest {
             if key != KEY_HEARTBEAT {
                 self.retry.push(Retry { tb_id: tb_id.into(), key: key.into(), value, attempts: 1, iot5_topic });
             }
+        }
+    }
+
+    /// Hasil D1 dari relay HP (sample_id + label + inference_us) disimpan ke tabel inferensi IoT5.
+    async fn ingest_d1_relay(&self, tb_id: &str, ts: i64) {
+        const LABELS: [&str; 12] = ["ace-0.1","ace-0.1-eth-0.1","ace-0.1-eth-0.3","ace-0.1-eth-1","ace-0.3","ace-0.3-eth-0.1","ace-1","ace-1-eth-0.1","air","eth-0.1","eth-0.3","eth-1"];
+        let (Some(tenant), Some(device), Some(at)) = (&self.iot5_tenant, self.tb_names.get(tb_id), chrono::DateTime::from_timestamp_millis(ts)) else { return };
+        let latest = self.st.d1_relay_latest.read().await.clone().unwrap_or_default();
+        let label = latest["label"].as_str().unwrap_or_default().to_string();
+        let sample = latest["sample_id"].as_str().unwrap_or_default().to_string();
+        let us = latest["inference_us"].as_u64().or_else(|| latest["inference_us"].as_str().and_then(|v| v.parse().ok()));
+        let (Some(idx), Some(us)) = (LABELS.iter().position(|l| *l == label), us) else { return };
+        if sample.is_empty() || !["ts_sample_id", "ts_label", "ts_inference_us"].iter().all(|k| latest[*k].as_i64() == Some(ts)) { return; }
+        // Skor tidak dikirim HP; one-hot hanya penanda kelas terpilih, bukan keyakinan model.
+        let skor: Vec<f64> = (0..LABELS.len()).map(|i| if i == idx { 1.0 } else { 0.0 }).collect();
+        let payload = json!({
+            "schema_version": "1.0", "device_id": device, "msg_id": format!("relay-{ts}-{sample}"),
+            "ts": at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "ts_sync": true, "uptime_ms": 0,
+            "fw_version": "d1-ble-relay", "mode": "replay", "synthetic": false,
+            "model_id": "uci-d1-logreg-int8",
+            "model_sha256": "3caf7e6197be94c248b560e913bdd53779d122d60eab428aac263aa2e7f7ba8a",
+            "tugas": "klasifikasi", "label": label, "label_idx": idx, "skor": skor,
+            "nilai": null, "nilai_satuan": null, "latensi_inferensi_us": us,
+            "sumber_cuplikan": format!("D1:{sample}")
+        });
+        let topic = format!("iot5/{tenant}/{device}/telemetry/inference");
+        if let Err(e) = crate::iot5::ingest(&self.st, &topic, payload.to_string().as_bytes()).await {
+            tracing::warn!("Hasil relay D1 gagal disimpan: {e:#}");
         }
     }
 
