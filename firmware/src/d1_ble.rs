@@ -142,7 +142,7 @@ fn main() -> Result<()> {
                     },
                     is_primary: true,
                 },
-                8,
+                10, // 1 layanan + 4 karakteristik x 2 handle = 9
             )?,
             Event::ServiceCreated(handle) => {
                 service_handle = Some(handle);
