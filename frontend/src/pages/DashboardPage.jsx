@@ -70,8 +70,10 @@ export default function DashboardPage() {
           <Panel title="Live sensor monitoring" subtitle={dev ? `${dev.device_id} · diperbarui ${ago(dev.seconds_since_seen)}` : 'Belum ada perangkat'}
             actions={dev && !dev.online && <Badge tone="danger">Data basi — perangkat offline</Badge>}>
             {dev ? <SensorCards device={dev} history={live.history} samples={live.samples} /> : (
-              <Empty icon={Cpu} title="Belum ada ESP32 yang terhubung">
-                Nyalakan ESP32-S3 dengan firmware terbaru. Perangkat akan muncul otomatis di sini dalam beberapa detik setelah tersambung WiFi.
+              <Empty icon={Cpu} title="Belum ada pembacaan sensor langsung">
+                {status?.d1_relay && !statusError
+                  ? 'Demo Bluetooth mengirim prediksi dari sampel D1. Pembacaan sensor langsung tersedia saat firmware utama tersambung lewat Wi-Fi.'
+                  : 'Nyalakan ESP32-S3 dengan firmware utama. Perangkat akan muncul otomatis di sini setelah tersambung Wi-Fi.'}
               </Empty>
             )}
           </Panel>

@@ -10,7 +10,7 @@
 
 use crate::models::*;
 use crate::routes::device;
-use crate::state::Shared;
+use crate::state::{Shared, D1_RELAY_STATUS_WINDOW};
 use anyhow::{anyhow, Context, Result};
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
@@ -26,7 +26,9 @@ const KEY_HEARTBEAT: &str = "enose_hb";
 const KEY_SAMPLES: &str = "enose_samples";
 const KEY_EVENT: &str = "enose_event";
 const KEY_READING: &str = "enose_reading";
-const KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading";
+const KEY_D1_SOURCE: &str = "d1_source";
+const D1_BLE_SOURCE: &str = "uci_replay_ble_android";
+const KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source";
 
 const RPC_METHOD: &str = "enose_cmd";
 const RPC_RESEND: Duration = Duration::from_secs(4);
@@ -199,6 +201,18 @@ impl Ingest {
             return; // sudah diproses / nilai lama saat berlangganan
         }
         *slot = ts;
+        if key == KEY_D1_SOURCE {
+            if value == D1_BLE_SOURCE {
+                if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {
+                    let age = Utc::now() - at;
+                    if age >= chrono::TimeDelta::zero() && age < D1_RELAY_STATUS_WINDOW {
+                        let mut last_seen = self.st.d1_relay_last_seen.write().await;
+                        *last_seen = (*last_seen).max(Some(at));
+                    }
+                }
+            }
+            return;
+        }
         if key == KEY_HEARTBEAT && now_ms() - ts > HB_MAX_AGE_MS {
             return;
         }

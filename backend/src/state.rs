@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
 pub const ONLINE_TIMEOUT: Duration = Duration::from_secs(20);
+pub const D1_RELAY_STATUS_WINDOW: chrono::TimeDelta = chrono::TimeDelta::seconds(120);
 const MAX_LIVE_HISTORY: usize = 300;
 const MAX_SAMPLES: usize = 4000;
 const MAX_EVENTS: usize = 40;
@@ -26,6 +27,7 @@ pub struct AppState {
     pub store: Store,
     pub tb: Option<ThingsBoard>,
     pub devices: RwLock<HashMap<String, DeviceLive>>,
+    pub d1_relay_last_seen: RwLock<Option<DateTime<Utc>>>,
     /// Sesi yang belum selesai: measurement_id → info pemantauan.
     pub active: RwLock<HashMap<String, ActiveSession>>,
     pub list_cache: RwLock<Option<(Instant, Arc<Vec<MeasurementRow>>)>>,
@@ -172,6 +174,7 @@ impl AppState {
             store,
             tb,
             devices: RwLock::new(HashMap::new()),
+            d1_relay_last_seen: RwLock::new(None),
             active: RwLock::new(HashMap::new()),
             list_cache: RwLock::new(None),
             health_cache: RwLock::new(None),

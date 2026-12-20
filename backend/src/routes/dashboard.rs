@@ -3,7 +3,7 @@
 use super::require_operator;
 use crate::error::{ApiError, ApiResult};
 use crate::models::*;
-use crate::state::{ActiveSession, Shared};
+use crate::state::{ActiveSession, Shared, D1_RELAY_STATUS_WINDOW};
 use crate::store::StatusChange;
 use axum::{
     extract::{Path, Query, State},
@@ -53,6 +53,11 @@ pub async fn status(State(st): State<Shared>) -> ApiResult<Json<Value>> {
         }
     };
     let devices: Vec<_> = st.devices.read().await.values().map(|d| d.summary()).collect();
+    let d1_relay_last_seen = *st.d1_relay_last_seen.read().await;
+    let d1_relay = d1_relay_last_seen
+        .map(|at| Utc::now() - at)
+        .filter(|age| *age < D1_RELAY_STATUS_WINDOW)
+        .map(|age| json!({ "seconds_since_seen": age.num_seconds().max(0) }));
     Ok(Json(json!({
         "backend": {
             "ok": true,
@@ -64,6 +69,7 @@ pub async fn status(State(st): State<Shared>) -> ApiResult<Json<Value>> {
         "database": infra["database"],
         "thingsboard": infra["thingsboard"],
         "devices": devices,
+        "d1_relay": d1_relay,
         "model": st.cfg.model,
         "fw_title": st.cfg.fw_title,
     })))
