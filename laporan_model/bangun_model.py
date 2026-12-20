@@ -17,9 +17,9 @@ def sha(p):
 
 
 def tabel(head, rows, spec=None):
-    spec = spec or "l" * len(head)
-    return ("\\begin{tabular}{" + spec + "}\n\\toprule\n" + " & ".join(map(tex, head)) + " \\\\\n\\midrule\n" +
-            "\n".join(" & ".join(map(tex, r)) + " \\\\" for r in rows) + "\n\\bottomrule\n\\end{tabular}")
+    spec = "|" + "|".join(spec or "l" * len(head)) + "|"
+    return ("\\begin{tabular}{" + spec + "}\n\\hline\n\\rowcolor{hdr} " + " & ".join(f"\\textbf{{{tex(h)}}}" for h in head) + " \\\\\n\\hline\n" +
+            "\n".join(" & ".join(map(tex, r)) + " \\\\ \\hline" for r in rows) + "\n\\end{tabular}")
 
 
 def main():
@@ -92,8 +92,8 @@ plot "kerancuan.dat" using 1:2:3 with image
     # sel berisi $\pm$ sudah aman: bangun ulang tanpa escape pada sel itu
     rows = [("Macro-F1", rb["macro_f1"], rm["macro_f1"]), ("Balanced accuracy", rb["balanced_accuracy"], rm["balanced_accuracy"]),
             ("Akurasi", rb["akurasi"], rm["akurasi"])]
-    cv = ("\\begin{tabular}{lll}\n\\toprule\nMetrik & Baseline & PCA + LR int8 (dipasang) \\\\\n\\midrule\n" +
-          "\n".join(f"{n} & {pm(a)} & {pm(b)} \\\\" for n, a, b in rows) + "\n\\bottomrule\n\\end{tabular}")
+    cv = ("\\begin{tabular}{|l|l|l|}\n\\hline\n\\rowcolor{hdr} \\textbf{Metrik} & \\textbf{Baseline} & \\textbf{PCA + LR int8 (dipasang)} \\\\\n\\hline\n" +
+          "\n".join(f"{n} & {pm(a)} & {pm(b)} \\\\ \\hline" for n, a, b in rows) + "\n\\end{tabular}")
     dep = model["deployment"]
     hw = tabel(("Besaran", "Nilai"), [
         ("Median latensi inferensi (mikrodetik)", f"{bench['median_us']:.0f}"), ("P95 (mikrodetik)", bench["p95_us"]),

@@ -1,0 +1,290 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[indonesian]{babel}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{hdr}{HTML}{D9E2F3}
+\graphicspath{{gambar/}}
+\input{../laporan_model/build/nilai.tex}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\newcommand{\tbh}[1]{\rowcolor{hdr}#1}
+\tikzset{kotak/.style={draw,rectangle,minimum height=10mm,minimum width=28mm,align=center,font=\small},
+         panah/.style={-{Stealth},thick}}
+\begin{document}
+\pagenumbering{roman}
+\begin{titlepage}\centering
+\vspace*{15mm}
+{\bfseries\large TUGAS MATA KULIAH TEKNOLOGI IOT\par}
+{\bfseries\large LAPORAN AKHIR PENUGASAN (M8)\par}
+{\bfseries\large SISTEM IOT TERINTEGRASI UNTUK INFERENSI SENSOR GAS\par}
+{\bfseries (Python $\rightarrow$ TinyML $\rightarrow$ ESP32-S3 $\rightarrow$ MQTT)\par}
+\vspace{4mm}
+Himpunan Data D1 (Gas Sensor Array Under Flow Modulation)\par
+\vspace{60mm}
+Dosen Pengampu: Ahmad Radhy, S.Si., M.Si.\par
+\vspace{6mm}
+Disusun Oleh:\par
+[ISI: Kelas dan Kelompok]\par
+[ISI: Nama anggota 1 (NRP)]\par
+[ISI: Nama anggota 2 (NRP)]\par
+\vfill
+PROGRAM STUDI TEKNIK INSTRUMENTASI\par
+DEPARTEMEN TEKNIK INSTRUMENTASI\par
+INSTITUT TEKNOLOGI SEPULUH NOPEMBER\par
+2026
+\end{titlepage}
+
+\section*{Ringkasan}
+Laporan ini menjelaskan sistem IoT untuk mengklasifikasikan gas dari data UCI D1
+(Gas Sensor Array Under Flow Modulation). Modelnya dilatih di Python, dikuantisasi int8,
+lalu dijalankan di ESP32-S3 dengan firmware Rust. Karena belum ada sensor fisik, ESP32-S3
+memproses sampel replay dari rekaman UCI. Hasilnya dikirim lewat Bluetooth ke HP, lalu HP
+meneruskannya ke ThingsBoard lewat MQTT. Backend di Railway menyimpannya ke Azure SQL
+dan menampilkannya di dashboard. Bagian yang belum selesai (OTA, mode live, uji 30 menit)
+kami tandai \texttt{[BELUM]} dan tidak kami klaim.
+
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\section{Data dan Pembagiannya}
+\subsection{Identitas Himpunan Data}
+\begin{center}
+\begin{tabular}{|l|p{105mm}|}
+\hline
+\tbh{\textbf{Item} & \textbf{Keterangan}} \\ \hline
+Nama & Gas Sensor Array Under Flow Modulation (D1) \\ \hline
+Sumber & UCI Machine Learning Repository, DOI 10.24432/C5BG7G \\ \hline
+Donatur & Andrey Ziyatdinov dan Jordi Fonollosa \\ \hline
+Lisensi & CC BY 4.0 \\ \hline
+Artikel asal & Ziyatdinov dkk., \emph{Sensors and Actuators B: Chemical}, 2015 \\ \hline
+Tanggal unduh & \texttt{[PERLU VERIFIKASI]} belum dicatat \\ \hline
+Checksum & \texttt{data/D1/checksums.sha256} \\ \hline
+\end{tabular}
+\end{center}
+
+\subsection{Kartu Data Ringkas}
+D1 berisi 58 eksperimen unik, 12 kelas, dan 5 batch. Masukan model adalah 416 fitur
+(amplitudo \texttt{Alf} dan \texttt{Ahf} dari siklus 1--13). Kelasnya berupa aseton (\texttt{ace}),
+etanol (\texttt{eth}), campuran keduanya dengan konsentrasi berbeda, dan udara (\texttt{air}).
+
+\begin{center}
+\begin{tabular}{|l|c|}
+\hline
+\tbh{\textbf{Batch} & \textbf{Sampel}} \\ \hline
+day-1-morning & 19 \\ \hline
+day-2-morning & 10 \\ \hline
+day-2-afternoon & 10 \\ \hline
+day-3-morning & 11 \\ \hline
+day-4-afternoon & 8 \\ \hline
+\textbf{Total} & \textbf{58} \\ \hline
+\end{tabular}
+\end{center}
+
+\subsection{Pembagian Data dan Pencegahan Kebocoran}
+Karena sampelnya sedikit dan datanya diambil per batch, kami pakai GroupKFold dengan
+kelompok = batch (5 lipatan). Satu batch penuh jadi data uji, sisanya data latih, jadi tidak
+ada sampel dari batch yang sama di latih dan uji. Normalisasi dan PCA dihitung hanya dari
+data latih tiap lipatan. Pembagian dibekukan di manifes uji sebelum penyetelan dimulai.
+
+\par Commit pembekuan: {\footnotesize\texttt{\MManifestCommit}}
+
+\par SHA-256 manifes: {\footnotesize\texttt{\MManifestSha}}
+
+\section{Metode}
+\subsection{Alur Pelatihan di Python}
+Ada dua model yang dibandingkan.
+\begin{itemize}
+\item \textbf{Baseline}: StandardScaler + regresi logistik (parameter tetap, C = 1).
+\item \textbf{Model utama}: StandardScaler + PCA + regresi logistik. Jumlah komponen PCA
+dan nilai C dicari lewat grid dalam tiap lipatan. Konfigurasi yang dipasang di ESP32-S3:
+\MDeploy.
+\end{itemize}
+Bobot model dikuantisasi ke int8 dan diekspor otomatis ke kode Rust (\texttt{model.rs}).
+
+\begin{center}
+\begin{tikzpicture}[node distance=9mm]
+\node[kotak] (a) {Data UCI D1};
+\node[kotak,right=of a] (b) {Pembagian\\GroupKFold};
+\node[kotak,right=of b] (c) {Latih\\PCA + LR};
+\node[kotak,right=of c] (d) {Kuantisasi\\int8};
+\node[kotak,below=of d] (e) {Ekspor\\\texttt{model.rs}};
+\node[kotak,left=of e] (f) {Uji paritas\\Python vs Rust};
+\node[kotak,left=of f] (g) {Firmware\\ESP32-S3};
+\draw[panah] (a)--(b); \draw[panah] (b)--(c); \draw[panah] (c)--(d);
+\draw[panah] (d)--(e); \draw[panah] (e)--(f); \draw[panah] (f)--(g);
+\end{tikzpicture}
+\par\small Gambar 1. Alur dari data sampai firmware.
+\end{center}
+
+\subsection{Arsitektur Sistem}
+ESP32-S3 menjalankan inferensi. HP hanya jadi perantara supaya data bisa sampai ke internet:
+HP menyambung ke ESP32-S3 lewat Bluetooth (BLE), meminta ESP32-S3 memproses satu sampel replay,
+lalu mengirim hasilnya ke ThingsBoard lewat MQTT (TLS, port 8883). Backend Rust (Railway)
+mengambil data dari ThingsBoard, memeriksanya sesuai skema, dan menyimpannya ke Azure SQL.
+Dashboard membaca data dari backend.
+
+\begin{center}
+\begin{tikzpicture}[node distance=10mm]
+\node[kotak] (esp) {ESP32-S3\\model D1 int8};
+\node[kotak,right=of esp] (hp) {HP\\aplikasi gateway};
+\node[kotak,right=of hp] (tb) {ThingsBoard\\Cloud EU};
+\node[kotak,below=of tb] (be) {Backend Rust\\(Railway)};
+\node[kotak,left=of be] (db) {Azure SQL};
+\node[kotak,left=of db] (dash) {Dashboard\\web};
+\draw[panah] (esp) -- node[above,font=\scriptsize]{BLE} (hp);
+\draw[panah] (hp) -- node[above,font=\scriptsize]{MQTT} (tb);
+\draw[panah] (tb) -- node[right,font=\scriptsize]{WebSocket} (be);
+\draw[panah] (be) -- (db);
+\draw[panah] (db) -- (dash);
+\end{tikzpicture}
+\par\small Gambar 2. Arsitektur sistem.
+\end{center}
+
+\subsection{Firmware Rust}
+Firmware memakai Rust (\texttt{esp-idf-svc}, \texttt{std}) dan bekerja sebagai server BLE
+bernama \texttt{D1-BLE}. HP menulis ID sampel (misalnya \texttt{uci-100}), ESP32-S3
+menjalankan inferensi pada sampel itu, lalu HP membaca label dan waktu inferensinya.
+Sampel replay disimpan di firmware, jadi tidak ada data sensor yang dikirim dari HP.
+
+\subsection{Dua Mode Operasi}
+\begin{itemize}
+\item \textbf{Replay} (\texttt{mode = replay}): memutar ulang fitur dari rekaman UCI. Angkanya
+tidak boleh dibaca sebagai akurasi pengenalan gas sungguhan.
+\item \textbf{Live} (\texttt{mode = live}): membaca sensor fisik. \texttt{[BELUM]} karena
+belum ada sensor.
+\end{itemize}
+
+\subsection{Kontrak MQTT}
+Pesan inferensi mengikuti pola topik \texttt{iot5/\{tenant\}/\{device\_id\}/telemetry/inference}
+dengan skema versi 1.0 (\texttt{backend/contracts/inference-v1.json}). Medan wajibnya antara lain
+\texttt{msg\_id}, \texttt{ts}, \texttt{mode}, \texttt{synthetic}, \texttt{model\_sha256}, \texttt{label},
+dan \texttt{latensi\_inferensi\_us}. Pasangan (\texttt{device\_id}, \texttt{msg\_id}) dipakai untuk
+membuang duplikat, dan pesan yang tidak sesuai skema masuk ke tabel surat mati.
+Kontrak ini masih berstatus draf, tanda tangan semua pihak \texttt{[BELUM]}.
+
+\section{Hasil}
+\subsection{Validasi Model}
+\begin{center}\MCVTable\end{center}
+Model dengan PCA lebih baik dari baseline pada rata-rata, tetapi simpangan bakunya besar
+(sekitar 0,14) karena tiap batch hanya berisi 8--19 sampel dan ada kelas yang tidak muncul di
+beberapa batch uji. Hasil int8 sama dengan Python.
+
+\begin{center}
+\includegraphics[width=.92\linewidth]{lipatan.pdf}\par
+\small Gambar 3. Macro-F1 per batch uji (gnuplot).
+\end{center}
+
+\begin{center}
+\includegraphics[width=.65\linewidth]{kerancuan.pdf}\par
+\small Gambar 4. Matriks kerancuan model int8, dinormalkan per baris (gnuplot).
+\end{center}
+
+Kelas \texttt{air}, \texttt{ace-1}, \texttt{ace-0.3} dan \texttt{eth-0.1} terbaca paling bersih.
+Kesalahan paling banyak terjadi di antara campuran yang konsentrasinya mirip, misalnya
+\texttt{ace-0.1} dan \texttt{ace-0.1-eth-0.1}.
+
+\subsection{Paritas dan Kinerja di ESP32-S3}
+Paritas host: \MParityHost. Paritas papan: \MParityBoard.
+
+\begin{center}\MHWTable\end{center}
+Kondisi cache: \MBenchCache. Cakupan: \MBenchScope. Bobot model dengan
+SHA-256 {\footnotesize\texttt{\MModelSha}}.
+
+\subsection{Integrasi ke Cloud dan Dashboard}
+Sampel replay yang diproses ESP32-S3 sudah sampai ke dashboard lewat jalur
+BLE $\rightarrow$ HP $\rightarrow$ ThingsBoard $\rightarrow$ backend $\rightarrow$ Azure SQL.
+Gambar 5 menampilkan hasil klasifikasi (kelas \texttt{air}, latensi 733 $\mu$s, sumber
+\texttt{uci-100}), dan Gambar 6 menampilkan baris yang sama di database dengan perangkat
+\texttt{daq01}, mode \texttt{replay}, dan \texttt{synthetic = false}.
+
+\begin{center}
+\includegraphics[width=\linewidth]{dashboard_monitoring.png}\par
+\small Gambar 5. Halaman Monitoring.\par\vspace{4mm}
+\includegraphics[width=\linewidth]{dashboard_database.png}\par
+\small Gambar 6. Halaman Database Azure.
+\end{center}
+
+Selama pengujian ada dua pesan yang ditolak (surat mati, alasan V4 \texttt{topik\_tidak\_didukung})
+karena nama perangkat \texttt{DAQ01} memakai huruf besar, padahal topik hanya menerima huruf kecil.
+Ini sudah kami perbaiki di backend dengan menormalkan nama menjadi \texttt{daq01}.
+
+\subsection{OTA}
+Halaman Update OTA di dashboard sudah ada (unggah firmware, daftar paket di ThingsBoard, dan
+daftar sepuluh keadaan OTA), tetapi pengujian pembaruan, penolakan hash salah, dan rollback
+nyata belum dilakukan. Statusnya \texttt{[BELUM]}.
+
+\begin{center}
+\includegraphics[width=\linewidth]{dashboard_ota.png}\par
+\small Gambar 7. Halaman Update OTA.
+\end{center}
+
+\section{Pengujian dan Bukti}
+\begin{center}
+\small
+\begin{tabular}{|l|p{60mm}|p{36mm}|c|}
+\hline
+\tbh{\textbf{Kode} & \textbf{Aspek yang diuji} & \textbf{Bukti} & \textbf{Status}} \\ \hline
+T-DAT-01 & Checksum berkas D1 tercatat & \texttt{checksums.sha256} & LULUS \\ \hline
+T-VAL-01 & GroupKFold per batch tanpa kebocoran & \texttt{manifes\_uji.json} & LULUS \\ \hline
+T-VAL-02 & Manifes dibekukan sebelum penyetelan & commit \texttt{70300a9} & LULUS \\ \hline
+T-MOD-01 & Baseline dibandingkan & \texttt{metrik\_baseline.json} & LULUS \\ \hline
+T-MOD-02 & Metrik per lipatan tersimpan & \texttt{skor\_per\_lipatan.csv} & LULUS \\ \hline
+T-MOD-03 & Bobot 8416 B dari anggaran 12288 B & \texttt{metrik\_model.json} & LULUS \\ \hline
+T-INF-01 & Paritas host 100 vektor, 0 beda label & \texttt{paritas\_host.csv} & LULUS \\ \hline
+T-INF-02 & Paritas papan 100 vektor & \texttt{paritas\_papan.csv} & LULUS \\ \hline
+T-INF-03 & Benchmark 1000 inferensi, median 866 $\mu$s & \texttt{ringkasan.json} & LULUS \\ \hline
+T-MQTT-01 & Pesan inferensi sampai Azure SQL & Gambar 5--6 & SEBAGIAN \\ \hline
+T-MQTT-02 & Topik raw, health, alarm, state lengkap & -- & BELUM \\ \hline
+T-MQTT-06 & Sesi kontinu 30 menit (I2) & -- & BELUM \\ \hline
+T-OTA-01..07 & OTA normal dan rollback & -- & BELUM \\ \hline
+T-RPL-01 & Replay berjalan lewat BLE dan HP & Gambar 5--6 & SEBAGIAN \\ \hline
+T-LIV-01 & Mode live dengan sensor & -- & BELUM \\ \hline
+\end{tabular}
+\end{center}
+
+\section{Keterbatasan dan Butir Belum Selesai}
+\begin{enumerate}
+\item Datanya replay dari rekaman UCI. Akurasi di atas bukan akurasi mengenali gas sungguhan,
+dan model belum diuji dengan sensor fisik (\texttt{[PERLU VERIFIKASI]}).
+\item Datanya sedikit (58 sampel, 5 batch) sehingga hasil per lipatan naik-turun dan
+sebagian kelas tidak ada di batch uji tertentu.
+\item Nilai keyakinan di dashboard berasal dari aplikasi gateway. Aplikasi relay versi lama tidak
+mengirim skor asli, jadi kolom skornya hanya penanda kelas, bukan keyakinan model.
+\item Kontrak MQTT dan OTA masih draf. Baru topik inferensi yang terpetakan penuh di backend.
+\item Belum ada: pengujian OTA dan rollback, mode live, sesi 30 menit, dan berita acara
+integrasi lintas kelas.
+\item Tanggal unduh dataset dan data lembar data papan belum dicatat (\texttt{[PERLU VERIFIKASI]}).
+\end{enumerate}
+
+\section{Pernyataan Integritas}
+Kami menyatakan bahwa:
+\begin{enumerate}
+\item Pembagian kerja: [ISI: tulis pembagian kerja tiap anggota sesuai yang sebenarnya].
+\item Semua angka di laporan ini berasal dari berkas keluaran di folder \texttt{hasil/D1} dan
+dibuat otomatis oleh skrip \texttt{laporan\_model/bangun\_model.py}.
+\item Bagian yang belum selesai ditulis terbuka sebagai \texttt{[BELUM]}.
+\item Hal yang belum bisa diverifikasi ditandai \texttt{[PERLU VERIFIKASI]}.
+\item Laporan dan arsip penyerahan ini tidak memuat kata sandi Wi-Fi, token, maupun kunci privat.
+\end{enumerate}
+\vspace{10mm}
+Surabaya, [ISI: tanggal]\par
+\vspace{18mm}
+\begin{tabular}{p{70mm}p{70mm}}
+[ISI: Nama 1] & [ISI: Nama 2] \\
+NRP [ISI] & NRP [ISI]
+\end{tabular}
+
+\section*{Pustaka}
+\begin{enumerate}
+\item A. Ziyatdinov dkk., ``Bioinspired early detection through gas flow modulation in
+chemo-sensory systems,'' \emph{Sensors and Actuators B: Chemical}, 2015.
+\item A. Ziyatdinov dan J. Fonollosa, ``Gas Sensor Array Under Flow Modulation,'' UCI Machine Learning
+Repository, DOI 10.24432/C5BG7G, CC BY 4.0.
+\item gnuplot development team, ``gnuplot documentation,'' \texttt{http://www.gnuplot.info}.
+\end{enumerate}
+\end{document}
