@@ -34,7 +34,9 @@ export default function DashboardPage() {
   const { status, statusError, devices, model } = useApp()
   const ing = useIngestion()
 
-  const deviceOnline = devices.filter((d) => d.online).length
+  const relay = status?.d1_relay
+  const deviceOnline = devices.filter((d) => d.online).length + (relay ? 1 : 0)
+  const deviceTotal = devices.length + (relay && !devices.length ? 1 : 0)
   const dbOk = status?.database?.ok
   const tbOk = status?.thingsboard?.ok
   const backendOk = status?.backend?.ok
@@ -58,7 +60,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-bench p-4">
                 <p className="text-xs text-ink-faint">Perangkat daring</p>
-                <p className="num mt-1 text-3xl font-semibold">{deviceOnline}/{devices.length}</p>
+                <p className="num mt-1 text-3xl font-semibold">{deviceOnline}/{deviceTotal}</p>
               </div>
               <div className="rounded-2xl bg-bench p-4">
                 <p className="text-xs text-ink-faint">Sumber D1</p>
@@ -90,8 +92,8 @@ export default function DashboardPage() {
             <p className="mt-2 text-xs text-ink-faint">{status?.thingsboard?.latency_ms ? `${status.thingsboard.latency_ms.toFixed(1)} ms` : 'Konfigurasi belum aktif'}</p>
           </Panel>
           <Panel className="p-4" title="ESP32-S3">
-            <Badge tone={deviceOnline ? 'live' : 'neutral'} dot>{deviceOnline ? `${deviceOnline} daring` : 'Belum ada'}</Badge>
-            <p className="mt-2 text-xs text-ink-faint">{devices.length ? `${devices.length} terdaftar` : 'Menunggu heartbeat'}</p>
+            <Badge tone={deviceOnline ? 'live' : 'neutral'} dot>{relay ? 'Terhubung via Bluetooth' : deviceOnline ? `${deviceOnline} daring` : 'Belum ada'}</Badge>
+            <p className="mt-2 text-xs text-ink-faint">{relay ? `Hasil terakhir ${ago(relay.seconds_since_seen)}` : devices.length ? `${devices.length} terdaftar` : 'Menunggu heartbeat atau relay HP'}</p>
           </Panel>
         </div>
 
