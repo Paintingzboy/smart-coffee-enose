@@ -41,27 +41,27 @@ export default function DashboardPage() {
 
   return (
     <>
-      <section className="hero-bg text-white">
+      <section className="bg-white text-ink">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
-          <p className="inline-block rounded-md bg-white/10 px-2.5 py-1 text-xs text-white/80">
+          <p className="inline-block rounded-md bg-bench px-2.5 py-1 text-xs text-ink-soft">
             {SITE.department} · {SITE.campus}
           </p>
           <div className="mt-5 grid gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-end">
             <div>
-              <h1 className="font-display text-4xl font-bold leading-tight sm:text-5xl">
+              <h1 className="font-display text-4xl font-semibold leading-tight sm:text-6xl">
                 Sistem Inferensi<br />Sensor Gas D1
               </h1>
-              <p className="mt-4 max-w-2xl text-base text-white/80 sm:text-lg">
+              <p className="mt-4 max-w-2xl text-base text-ink-soft sm:text-lg">
                 Pantauan ESP32-S3, replay dataset UCI, inferensi TinyML, telemetri MQTT, dan pembaruan OTA.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/15 bg-white/10 p-4">
-                <p className="text-xs text-white/60">Perangkat daring</p>
+              <div className="rounded-2xl bg-bench p-4">
+                <p className="text-xs text-ink-faint">Perangkat daring</p>
                 <p className="num mt-1 text-3xl font-semibold">{deviceOnline}/{devices.length}</p>
               </div>
-              <div className="rounded-xl border border-white/15 bg-white/10 p-4">
-                <p className="text-xs text-white/60">Sumber D1</p>
+              <div className="rounded-2xl bg-bench p-4">
+                <p className="text-xs text-ink-faint">Sumber D1</p>
                 <p className="mt-1 font-display text-xl font-semibold">UCI 58 seri</p>
               </div>
             </div>

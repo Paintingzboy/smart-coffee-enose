@@ -10,11 +10,11 @@
 }
 
 @layer components {
-  .panel { @apply bg-white border border-line rounded-panel; }
+  .panel { @apply bg-white rounded-panel shadow-[0_1px_2px_rgba(0,0,0,.04)]; }
   .panel-pad { @apply p-4 sm:p-5; }
-  .panel-title { @apply font-display text-lg font-semibold text-ink; }
+  .panel-title { @apply font-display text-lg font-semibold tracking-tight text-ink; }
   .panel-sub { @apply text-sm text-ink-soft; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
   .btn-primary { @apply btn bg-roast text-white hover:bg-roast-dark; }
   .btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-bench; }
   .btn-danger { @apply btn bg-danger text-white hover:brightness-95; }
@@ -27,17 +27,7 @@
   .table-base td { @apply whitespace-nowrap border-b border-line/70 px-3 py-2; }
 }
 
-.hero-bg {
-  /* Lapisan foto asli (public/assets/hero-coffee.jpg). Bila belum ada, browser
-     melewatinya dan pola biji kopi bawaan (hero-pattern.svg) yang tampil. */
-  background-color: #241A15;
-  background-image:
-    linear-gradient(100deg, rgba(36,26,21,.95) 0%, rgba(36,26,21,.82) 45%, rgba(36,26,21,.5) 100%),
-    url('/assets/hero-coffee.jpg'),
-    url('/assets/hero-pattern.svg');
-  background-size: cover, cover, 220px;
-  background-position: center, center, center;
-}
+.hero-bg { background-color: #1D1D1F; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

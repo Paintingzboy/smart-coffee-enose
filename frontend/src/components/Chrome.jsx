@@ -4,15 +4,14 @@ import { useApp } from '../lib/app'
 import { api, setOperatorKey } from '../lib/api'
 import { SITE } from '../config/site'
 import { Spinner } from './ui'
-import { Logo } from './Navbar'
 
 /** Header ringkas halaman selain dashboard (memakai latar yang sama dengan hero). */
 export function PageHeader({ title, children }) {
   return (
-    <div className="hero-bg text-white">
+    <div className="bg-white text-ink">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
         <h1 className="font-display text-3xl font-semibold sm:text-4xl">{title}</h1>
-        {children && <p className="mt-2 max-w-2xl text-white/75">{children}</p>}
+        {children && <p className="mt-2 max-w-2xl text-ink-soft">{children}</p>}
       </div>
     </div>
   )
@@ -79,7 +78,6 @@ export function Footer() {
     <footer className="mt-12 bg-espresso text-white/70" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-3">
         <div className="flex items-start gap-3">
-          <Logo className="h-10 w-10" />
           <div>
             <p className="font-display text-lg font-semibold text-white">{SITE.title}</p>
             <p className="text-sm">{SITE.department}, {SITE.faculty}<br />{SITE.campus}</p>
