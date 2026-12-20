@@ -96,8 +96,8 @@ plot "kerancuan.dat" using 1:2:3 with image
           "\n".join(f"{n} & {pm(a)} & {pm(b)} \\\\" for n, a, b in rows) + "\n\\bottomrule\n\\end{tabular}")
     dep = model["deployment"]
     hw = tabel(("Besaran", "Nilai"), [
-        ("Median latensi inferensi (\u00b5s)", f"{bench['median_us']:.0f}"), ("P95 (\u00b5s)", bench["p95_us"]),
-        ("Maksimum (\u00b5s)", bench["maximum_us"]), ("Jumlah inferensi", bench["jumlah_inferensi"]),
+        ("Median latensi inferensi (mikrodetik)", f"{bench['median_us']:.0f}"), ("P95 (mikrodetik)", bench["p95_us"]),
+        ("Maksimum (mikrodetik)", bench["maximum_us"]), ("Jumlah inferensi", bench["jumlah_inferensi"]),
         ("Pemanasan", bench["pemanasan"]), ("CPU (MHz, dari log boot)", bench["cpu_mhz_dari_log_boot"]),
         ("Parameter model (byte)", f"{model['parameter_bytes']} dari {model['anggaran_parameter_bytes']}")], "ll")
     macros = {
