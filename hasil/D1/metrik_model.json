@@ -1,0 +1,171 @@
+{
+  "commit_manifes": "70300a9294caa080e42f5c312a0b5a0de43eaaa0",
+  "manifes_sha256": "5b95dd66176fd80d26778073c3af8e16d06583862bd76c9feca7149ce69edec2",
+  "grid": {
+    "pca__n_components": [
+      4,
+      8,
+      16
+    ],
+    "logisticregression__C": [
+      0.1,
+      1.0,
+      10.0
+    ]
+  },
+  "lipatan": [
+    {
+      "batch_uji": "day-1-morning",
+      "jumlah_uji": 19,
+      "parameter": {
+        "logisticregression__C": 0.1,
+        "pca__n_components": 4
+      },
+      "kelas_absen_di_uji": [
+        "ace-0.1-eth-1",
+        "ace-1-eth-0.1"
+      ],
+      "python": {
+        "macro_f1": 0.7133333333333334,
+        "balanced_accuracy": 0.75,
+        "akurasi": 0.7894736842105263
+      },
+      "int8": {
+        "macro_f1": 0.7133333333333334,
+        "balanced_accuracy": 0.75,
+        "akurasi": 0.7894736842105263
+      }
+    },
+    {
+      "batch_uji": "day-3-morning",
+      "jumlah_uji": 11,
+      "parameter": {
+        "logisticregression__C": 1.0,
+        "pca__n_components": 4
+      },
+      "kelas_absen_di_uji": [
+        "ace-0.1-eth-1"
+      ],
+      "python": {
+        "macro_f1": 0.6666666666666666,
+        "balanced_accuracy": 0.7272727272727273,
+        "akurasi": 0.7272727272727273
+      },
+      "int8": {
+        "macro_f1": 0.6666666666666666,
+        "balanced_accuracy": 0.7272727272727273,
+        "akurasi": 0.7272727272727273
+      }
+    },
+    {
+      "batch_uji": "day-2-morning",
+      "jumlah_uji": 10,
+      "parameter": {
+        "logisticregression__C": 10.0,
+        "pca__n_components": 4
+      },
+      "kelas_absen_di_uji": [
+        "ace-0.1-eth-1",
+        "ace-0.3",
+        "ace-1-eth-0.1"
+      ],
+      "python": {
+        "macro_f1": 1.0,
+        "balanced_accuracy": 1.0,
+        "akurasi": 1.0
+      },
+      "int8": {
+        "macro_f1": 1.0,
+        "balanced_accuracy": 1.0,
+        "akurasi": 1.0
+      }
+    },
+    {
+      "batch_uji": "day-2-afternoon",
+      "jumlah_uji": 10,
+      "parameter": {
+        "logisticregression__C": 1.0,
+        "pca__n_components": 4
+      },
+      "kelas_absen_di_uji": [
+        "ace-1",
+        "ace-1-eth-0.1",
+        "eth-0.3"
+      ],
+      "python": {
+        "macro_f1": 0.8518518518518519,
+        "balanced_accuracy": 0.8888888888888888,
+        "akurasi": 0.9
+      },
+      "int8": {
+        "macro_f1": 0.8518518518518519,
+        "balanced_accuracy": 0.8888888888888888,
+        "akurasi": 0.9
+      }
+    },
+    {
+      "batch_uji": "day-4-afternoon",
+      "jumlah_uji": 8,
+      "parameter": {
+        "logisticregression__C": 10.0,
+        "pca__n_components": 4
+      },
+      "kelas_absen_di_uji": [
+        "ace-0.1-eth-0.1",
+        "ace-0.3-eth-0.1",
+        "ace-1",
+        "air",
+        "eth-0.3",
+        "eth-1"
+      ],
+      "python": {
+        "macro_f1": 0.6666666666666666,
+        "balanced_accuracy": 0.6666666666666666,
+        "akurasi": 0.625
+      },
+      "int8": {
+        "macro_f1": 0.6666666666666666,
+        "balanced_accuracy": 0.6666666666666666,
+        "akurasi": 0.625
+      }
+    }
+  ],
+  "ringkasan": {
+    "python": {
+      "macro_f1": {
+        "rata_rata": 0.7797037037037037,
+        "sd_lipatan": 0.14465094450987678
+      },
+      "balanced_accuracy": {
+        "rata_rata": 0.8065656565656566,
+        "sd_lipatan": 0.13532620710096713
+      },
+      "akurasi": {
+        "rata_rata": 0.8083492822966507,
+        "sd_lipatan": 0.14635274762376432
+      }
+    },
+    "int8": {
+      "macro_f1": {
+        "rata_rata": 0.7797037037037037,
+        "sd_lipatan": 0.14465094450987678
+      },
+      "balanced_accuracy": {
+        "rata_rata": 0.8065656565656566,
+        "sd_lipatan": 0.13532620710096713
+      },
+      "akurasi": {
+        "rata_rata": 0.8083492822966507,
+        "sd_lipatan": 0.14635274762376432
+      }
+    }
+  },
+  "deployment": {
+    "logisticregression__C": 10.0,
+    "pca__n_components": 4
+  },
+  "parameter_bytes": 8416,
+  "anggaran_parameter_bytes": 12288,
+  "anggaran_buffer_bytes": 4096,
+  "ambang_paritas_host": 0.0001
+}

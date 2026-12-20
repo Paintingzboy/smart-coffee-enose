@@ -11,3 +11,10 @@ firmware/workspace/
 
 # Catatan pribadi (berisi token)
 CATATAN.md
+
+# Proyek lama dan data mentah UCI (1,6 GB; unduh ulang, hash di data/checksums.sha256)
+Kelas C/
+data/*/*.zip
+data/*/gas+sensor*/
+__pycache__/
+*.pyc

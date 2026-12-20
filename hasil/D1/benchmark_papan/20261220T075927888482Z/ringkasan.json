@@ -1,0 +1,12 @@
+{
+  "model_sha256": "3caf7e6197be94c248b560e913bdd53779d122d60eab428aac263aa2e7f7ba8a",
+  "cpu_mhz_dari_log_boot": 160,
+  "kondisi_cache": "setelah 10 pemanasan; cache tidak di-flush antar pengulangan",
+  "pemanasan": 10,
+  "jumlah_inferensi": 1000,
+  "median_us": 866.0,
+  "p95_us": 884,
+  "maximum_us": 897,
+  "metode_p95": "nearest-rank",
+  "cakupan": "Timer ESP32 di sekitar infer(); di luar parsing serial dan pengiriman hasil"
+}
