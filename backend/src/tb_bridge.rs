@@ -280,9 +280,18 @@ impl Ingest {
         let iot5_topic = if key == KEY_IOT5 {
             let Some(tenant) = &self.iot5_tenant else { return };
             let Some(name) = self.tb_names.get(tb_id) else { return };
+            let name: String = name.to_lowercase().chars().map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() { c } else { '-' }).collect();
             Some(format!("iot5/{tenant}/{name}/telemetry/inference"))
         } else {
             None
+        };
+        let value = match (&iot5_topic, serde_json::from_str::<Value>(&value)) {
+            // device_id mengikuti nama device ThingsBoard yang sudah dinormalkan (slug), agar cocok dengan topik
+            (Some(topic), Ok(mut v)) if v.is_object() => {
+                v["device_id"] = json!(topic.split('/').nth(2).unwrap_or_default());
+                v.to_string()
+            }
+            _ => value,
         };
         if let Err(e) = process(&self.st, &self.routes, tb_id, key, &value, iot5_topic.as_deref()).await {
             tracing::warn!("Telemetry {key} dari device TB {tb_id} gagal diproses (dicoba lagi): {e:#}");
