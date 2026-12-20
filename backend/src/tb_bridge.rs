@@ -27,14 +27,15 @@ const KEY_SAMPLES: &str = "enose_samples";
 const KEY_EVENT: &str = "enose_event";
 const KEY_READING: &str = "enose_reading";
 const KEY_D1_SOURCE: &str = "d1_source";
+const KEY_D1_LINK: &str = "d1_link";
 const D1_BLE_SOURCE: &str = "uci_replay_ble_android";
 const D1_PHONE_TO_ESP_SOURCE: &str = "uci_replay_ble_phone_to_esp";
 const KEY_D1_SAMPLE_ID: &str = "d1_sample_id";
 const KEY_D1_LABEL: &str = "d1_label";
 const KEY_D1_INFERENCE_US: &str = "d1_inference_us";
 const KEY_IOT5: &str = "iot5_inference";
-const LEGACY_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,d1_sample_id,d1_label,d1_inference_us";
-const ALL_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,d1_sample_id,d1_label,d1_inference_us,iot5_inference,iot5_ota_status,iot5_ota_ack,iot5_state,iot5_raw,iot5_health,iot5_alarm";
+const LEGACY_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,d1_link,d1_sample_id,d1_label,d1_inference_us";
+const ALL_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,d1_link,d1_sample_id,d1_label,d1_inference_us,iot5_inference,iot5_ota_status,iot5_ota_ack,iot5_state,iot5_raw,iot5_health,iot5_alarm";
 
 const RPC_METHOD: &str = "enose_cmd";
 const RPC_RESEND: Duration = Duration::from_secs(4);
@@ -216,6 +217,19 @@ impl Ingest {
             return; // sudah diproses / nilai lama saat berlangganan
         }
         *slot = ts;
+        if key == KEY_D1_LINK {
+            // Denyut gateway HP: ESP32 tersambung lewat BLE dan HP daring. "off" = BLE terputus.
+            if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {
+                let age = Utc::now() - at;
+                let mut last_seen = self.st.d1_relay_last_seen.write().await;
+                if value.trim_matches('"') == "off" {
+                    *last_seen = None;
+                } else if age >= chrono::TimeDelta::zero() && age < D1_RELAY_STATUS_WINDOW {
+                    *last_seen = (*last_seen).max(Some(at));
+                }
+            }
+            return;
+        }
         if key == KEY_D1_SOURCE {
             if matches!(value.trim_matches('"'), D1_BLE_SOURCE | D1_PHONE_TO_ESP_SOURCE | "iot5_ble_android") {
                 if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {

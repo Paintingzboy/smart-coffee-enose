@@ -96,7 +96,7 @@ export function GasMonitoring() {
     </div>
     {(statusError || error) && <p className="gas-error" role="alert">{statusError || error}</p>}
     <div className="gas-grid-status">
-      <Status icon={relay && !active ? Bluetooth : Cpu} name="ESP32-S3" active={!!active || !!relay} value={active ? 'Daring' : relay ? 'Terhubung via Bluetooth' : 'Menunggu'} detail={active ? active.device_id + ' · ' + (active.fw_version || 'versi belum ada') : relay ? 'Hasil D1 diterima ' + relay.seconds_since_seen + ' dtk lalu' : 'Menunggu sinyal perangkat'} />
+      <Status icon={relay && !active ? Bluetooth : Cpu} name="ESP32-S3" active={!!active || !!relay} value={active ? 'Daring' : relay ? 'Terhubung' : 'Menunggu'} detail={active ? active.device_id + ' · ' + (active.fw_version || 'versi belum ada') : relay ? 'ESP32-S3 online · internet aktif' : 'Menunggu sinyal perangkat'} />
       <Status icon={Database} name="Database Azure SQL" active={db?.ok && db?.kind === 'azure-sql'} value={db?.ok ? db.kind === 'azure-sql' ? 'Terhubung' : 'Memori lokal' : 'Belum terhubung'} detail={db?.kind === 'azure-sql' ? 'Azure SQL · ' + Number(db.latency_ms || 0).toFixed(1) + ' ms' : db?.kind === 'memory' ? 'Penyimpanan pengembangan' : 'Menunggu konfigurasi'} />
       <Status icon={Cloud} name="ThingsBoard" active={status?.thingsboard?.ok} value={status?.thingsboard?.ok ? 'Terhubung' : 'Belum terhubung'} detail={status?.thingsboard?.url?.replace(/^https:\/\//, '') || 'Broker telemetri'} />
       <Status icon={Server} name="Server backend" active={!!status?.backend && !statusError} value={status?.backend && !statusError ? 'Aktif' : 'Memeriksa'} detail={status?.backend ? 'Rust / Axum · ' + status.backend.version : 'API status'} />

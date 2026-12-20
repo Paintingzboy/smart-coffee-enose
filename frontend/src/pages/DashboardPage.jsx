@@ -92,7 +92,7 @@ export default function DashboardPage() {
             <p className="mt-2 text-xs text-ink-faint">{status?.thingsboard?.latency_ms ? `${status.thingsboard.latency_ms.toFixed(1)} ms` : 'Konfigurasi belum aktif'}</p>
           </Panel>
           <Panel className="p-4" title="ESP32-S3">
-            <Badge tone={deviceOnline ? 'live' : 'neutral'} dot>{relay ? 'Terhubung via Bluetooth' : deviceOnline ? `${deviceOnline} daring` : 'Belum ada'}</Badge>
+            <Badge tone={deviceOnline ? 'live' : 'neutral'} dot>{relay ? 'ESP32-S3 terhubung' : deviceOnline ? `${deviceOnline} daring` : 'Belum ada'}</Badge>
             <p className="mt-2 text-xs text-ink-faint">{relay ? `Hasil terakhir ${ago(relay.seconds_since_seen)}` : devices.length ? `${devices.length} terdaftar` : 'Menunggu heartbeat atau relay HP'}</p>
           </Panel>
         </div>
