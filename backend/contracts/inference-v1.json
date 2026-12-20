@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IoT5 v1.0 ? telemetry/inference",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "device_id",
+    "msg_id",
+    "ts",
+    "ts_sync",
+    "uptime_ms",
+    "fw_version",
+    "mode",
+    "synthetic",
+    "model_id",
+    "model_sha256",
+    "tugas",
+    "label",
+    "label_idx",
+    "skor",
+    "nilai",
+    "nilai_satuan",
+    "latensi_inferensi_us",
+    "sumber_cuplikan"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "device_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "msg_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ts_sync": {
+      "type": "boolean"
+    },
+    "uptime_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fw_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "replay",
+        "live"
+      ]
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "model_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "tugas": {
+      "type": "string",
+      "enum": [
+        "klasifikasi",
+        "regresi"
+      ]
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "label_idx": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "skor": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "nilai": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "nilai_satuan": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "ppm",
+        null
+      ]
+    },
+    "latensi_inferensi_us": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sumber_cuplikan": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 256
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "tugas": {
+            "const": "klasifikasi"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "label_idx": {
+            "type": "integer"
+          },
+          "skor": {
+            "type": "array"
+          },
+          "nilai": {
+            "type": "null"
+          },
+          "nilai_satuan": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tugas": {
+            "const": "regresi"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "label": {
+            "type": "null"
+          },
+          "label_idx": {
+            "type": "null"
+          },
+          "skor": {
+            "type": "null"
+          },
+          "nilai": {
+            "type": "object"
+          },
+          "nilai_satuan": {
+            "const": "ppm"
+          }
+        }
+      }
+    }
+  ]
+}
