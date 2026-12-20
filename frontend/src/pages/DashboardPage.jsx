@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Cpu } from 'lucide-react'
+import { api, getOperatorKey } from '../lib/api'
 import { useApp } from '../lib/app'
 import { SITE } from '../config/site'
 import { ago, dateTime } from '../lib/format'
@@ -12,8 +14,25 @@ const FOLD_METRICS = [
   { batch: 'day-4-afternoon', f1: 0.6667, balanced: 0.6667 },
 ]
 
+function useIngestion() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    if (!getOperatorKey()) { setError('locked'); return }
+    let alive = true
+    const load = () => api('/iot5/status', { operator: true })
+      .then((d) => { if (alive) { setData(d); setError(null) } })
+      .catch((e) => { if (alive) setError(e.message) })
+    load()
+    const t = setInterval(load, 10000)
+    return () => { alive = false; clearInterval(t) }
+  }, [])
+  return { data, error }
+}
+
 export default function DashboardPage() {
   const { status, statusError, devices, model } = useApp()
+  const ing = useIngestion()
 
   const deviceOnline = devices.filter((d) => d.online).length
   const dbOk = status?.database?.ok
@@ -111,16 +130,28 @@ export default function DashboardPage() {
             </div>
           </Panel>
 
-          <Panel title="Kesehatan penerimaan" subtitle="Layanan IoT5">
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                <Badge tone="warn" dot>Kontrak MQTT draf</Badge>
-                <Badge tone="neutral" dot>Uji end-to-end terbuka</Badge>
+          <Panel title="Kesehatan penerimaan" subtitle="Layanan IoT5 · penghitung per proses sejak backend menyala">
+            {ing.data ? (
+              <div className="space-y-3">
+                {[['Diterima', ing.data.accepted], ['Ditolak (surat mati)', ing.data.rejected], ['Duplikat dibuang', ing.data.duplicates], ['Gagal simpan', ing.data.storage_errors], ['Baris tersimpan', ing.data.stored], ['Surat mati tersimpan', ing.data.dead_letters]].map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between"><span className="text-sm text-ink-soft">{k}</span><b className="num">{v}</b></div>
+                ))}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Badge tone="warn" dot>Kontrak MQTT draf</Badge>
+                  <Badge tone="neutral" dot>Uji end-to-end terbuka</Badge>
+                </div>
               </div>
-              <p className="text-sm text-ink-soft">
-                Penerimaan inferensi berbasis skema tersedia di backend. Pengujian QoS 1, deduplikasi, dan pemutusan jaringan masih perlu dibuktikan.
-              </p>
-            </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-ink-soft">
+                  {ing.error === 'locked' ? 'Masukkan kunci operator untuk melihat penghitung penerimaan.' : ing.error ? `Penghitung tidak dapat dimuat: ${ing.error}` : 'Memuat penghitung…'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Badge tone="warn" dot>Kontrak MQTT draf</Badge>
+                  <Badge tone="neutral" dot>Uji end-to-end terbuka</Badge>
+                </div>
+              </div>
+            )}
           </Panel>
         </div>
 
