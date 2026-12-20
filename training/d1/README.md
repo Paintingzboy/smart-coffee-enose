@@ -163,16 +163,22 @@ memerlukan jalur internet tersendiri.
 
 Build ELF `d1-ble` dari direktori `firmware/` dengan
 `.\build-d1-windows.ps1 -Bluetooth -Offline`. Firmware menyediakan perangkat
-BLE `D1-BLE` dengan tiga hasil inferensi D1. Aplikasi Android ada di
+BLE `D1-BLE` dengan satu karakteristik perintah dan tiga karakteristik hasil D1.
+Aplikasi Android ada di
 `android/d1-relay/` dan dibangun dengan `gradle assembleDebug`.
 
 Pada Android, aktifkan Bluetooth dan data seluler, buka **CoffeeSense D1
-Relay**, beri izin perangkat sekitar, pilih **Cari ESP32 D1-BLE**, lalu baca
-salah satu sampel. Untuk uji MQTT, masukkan access token **perangkat uji**
-ThingsBoard Cloud EU, tekan **Kirim MQTT**, dan cek **Latest telemetry**.
-Keluaran demo memakai kunci `d1_sample_id`, `d1_label`, `d1_inference_us`, dan
-`d1_source`. Aplikasi Android adalah penerbit MQTT. Dashboard Railway
-yang ada memerlukan integrasi untuk menampilkan kunci demo tersebut.
+Relay**, beri izin perangkat sekitar, pilih **Cari ESP32 D1-BLE**, lalu pilih
+salah satu tombol data dummy. HP mengirim ID `uci-100`, `uci-101`, atau
+`uci-108` ke ESP32 melalui BLE. ESP32 mengambil fitur D1 yang ditanam,
+menjalankan inferensi, memperbarui karakteristik hasil, dan mengirim hasil kembali
+ke HP.
+
+Masukkan access token **perangkat uji** ThingsBoard Cloud EU. Setelah ESP32
+mengembalikan hasil, aplikasi otomatis meneruskan hasil lewat MQTT; tombol
+**Kirim MQTT** tersedia sebagai kirim ulang. Periksa **Latest telemetry** dan
+halaman dashboard. Keluaran memakai `d1_sample_id`, `d1_label`,
+`d1_inference_us`, dan `d1_source=uci_replay_ble_phone_to_esp`.
 
 Jalur BLE ini adalah cadangan demo. Untuk bukti integrasi sesuai tugas,
 gunakan pengiriman MQTT dari firmware dan jalankan uji OTA dengan Wi-Fi

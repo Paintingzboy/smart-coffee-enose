@@ -28,6 +28,10 @@ const KEY_EVENT: &str = "enose_event";
 const KEY_READING: &str = "enose_reading";
 const KEY_D1_SOURCE: &str = "d1_source";
 const D1_BLE_SOURCE: &str = "uci_replay_ble_android";
+const D1_PHONE_TO_ESP_SOURCE: &str = "uci_replay_ble_phone_to_esp";
+const KEY_D1_SAMPLE_ID: &str = "d1_sample_id";
+const KEY_D1_LABEL: &str = "d1_label";
+const KEY_D1_INFERENCE_US: &str = "d1_inference_us";
 const KEY_IOT5: &str = "iot5_inference";
 const LEGACY_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source";
 const ALL_KEYS: &str = "enose_hb,enose_samples,enose_event,enose_reading,d1_source,iot5_inference";
@@ -213,7 +217,7 @@ impl Ingest {
         }
         *slot = ts;
         if key == KEY_D1_SOURCE {
-            if value == D1_BLE_SOURCE {
+            if value.trim_matches('"') == D1_BLE_SOURCE || value.trim_matches('"') == D1_PHONE_TO_ESP_SOURCE {
                 if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {
                     let age = Utc::now() - at;
                     if age >= chrono::TimeDelta::zero() && age < D1_RELAY_STATUS_WINDOW {
@@ -222,7 +226,34 @@ impl Ingest {
                     }
                 }
             }
+            let mut latest = self.st.d1_relay_latest.write().await;
+            let obj = latest.get_or_insert_with(|| json!({}));
+            if let Some(map) = obj.as_object_mut() {
+                map.insert("source".to_string(), serde_json::from_str::<Value>(&value).unwrap_or(json!(value)));
+            }
             return;
+        }
+        if matches!(key, KEY_D1_SAMPLE_ID | KEY_D1_LABEL | KEY_D1_INFERENCE_US) {
+            if let Some(at) = chrono::DateTime::from_timestamp_millis(ts) {
+                let age = Utc::now() - at;
+                if age >= chrono::TimeDelta::zero() && age < D1_RELAY_STATUS_WINDOW {
+                    let mut last_seen = self.st.d1_relay_last_seen.write().await;
+                    *last_seen = (*last_seen).max(Some(at));
+                }
+            }
+            let mut latest = self.st.d1_relay_latest.write().await;
+            let obj = latest.get_or_insert_with(|| json!({}));
+            if let Some(map) = obj.as_object_mut() {
+                let field = match key {
+                    KEY_D1_SAMPLE_ID => "sample_id",
+                    KEY_D1_LABEL => "label",
+                    KEY_D1_INFERENCE_US => "inference_us",
+                    _ => "",
+                };
+                if !field.is_empty() {
+                    map.insert(field.to_string(), serde_json::from_str::<Value>(&value).unwrap_or(json!(value)));
+                }
+            }
         }
         if key == KEY_HEARTBEAT && now_ms() - ts > HB_MAX_AGE_MS {
             return;

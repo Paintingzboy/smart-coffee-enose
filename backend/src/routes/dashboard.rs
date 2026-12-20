@@ -54,10 +54,14 @@ pub async fn status(State(st): State<Shared>) -> ApiResult<Json<Value>> {
     };
     let devices: Vec<_> = st.devices.read().await.values().map(|d| d.summary()).collect();
     let d1_relay_last_seen = *st.d1_relay_last_seen.read().await;
+    let d1_relay_latest = st.d1_relay_latest.read().await.clone();
     let d1_relay = d1_relay_last_seen
         .map(|at| Utc::now() - at)
         .filter(|age| *age < D1_RELAY_STATUS_WINDOW)
-        .map(|age| json!({ "seconds_since_seen": age.num_seconds().max(0) }));
+        .map(|age| json!({
+            "seconds_since_seen": age.num_seconds().max(0),
+            "latest": d1_relay_latest,
+        }));
     Ok(Json(json!({
         "backend": {
             "ok": true,

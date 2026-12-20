@@ -22,6 +22,7 @@ public final class MainActivity extends Activity {
         UUID.fromString("08054a38-0d41-44ef-b709-c75e8b540102"),
         UUID.fromString("08054a38-0d41-44ef-b709-c75e8b540103")
     };
+    private static final UUID COMMAND = UUID.fromString("08054a38-0d41-44ef-b709-c75e8b540104");
     private static final String[] SAMPLES = {"uci-100", "uci-101", "uci-108"};
     private static final String BROKER = "ssl://mqtt.eu.thingsboard.cloud:8883";
 
@@ -30,6 +31,7 @@ public final class MainActivity extends Activity {
     private BluetoothLeScanner scanner;
     private BluetoothGatt gatt;
     private boolean reading;
+    private int pendingSampleIndex = -1;
     private boolean publishing;
     private TextView bleStatus;
     private TextView resultView;
@@ -49,12 +51,13 @@ public final class MainActivity extends Activity {
         content.setPadding(gap, gap, gap, gap);
         TextView title = addText(content, "CoffeeSense D1 Relay");
         title.setTextSize(24);
+        addText(content, "HP mengirim data dummy; ESP32 menjalankan inferensi; HP meneruskan hasil ke MQTT.");
         bleStatus = addText(content, "Bluetooth belum tersambung");
         addButton(content, "Cari ESP32 D1-BLE", view -> connect());
         String[] names = {"Air", "Etanol", "Aseton"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
-            readButtons[i] = addButton(content, "Baca " + names[i], view -> readSample(index));
+            readButtons[i] = addButton(content, "Kirim data " + names[i] + " ke ESP32", view -> sendSample(index));
             readButtons[i].setEnabled(false);
         }
         resultView = addText(content, "");
@@ -179,9 +182,10 @@ public final class MainActivity extends Activity {
                 if (connection != gatt) return;
                 BluetoothGattService service = connection.getService(SERVICE);
                 boolean ready = status == BluetoothGatt.GATT_SUCCESS && service != null
-                    && Arrays.stream(VALUES).allMatch(id -> service.getCharacteristic(id) != null);
+                    && Arrays.stream(VALUES).allMatch(id -> service.getCharacteristic(id) != null)
+                    && service.getCharacteristic(COMMAND) != null;
                 setReadEnabled(ready);
-                bleStatus.setText(ready ? "ESP32 D1-BLE tersambung" : "Layanan sampel D1 tidak lengkap.");
+                bleStatus.setText(ready ? "ESP32 D1-BLE tersambung — siap menerima data" : "Layanan sampel D1 tidak lengkap.");
             });
         }
 
@@ -192,6 +196,24 @@ public final class MainActivity extends Activity {
         }
 
         @Override
+        public void onCharacteristicWrite(BluetoothGatt connection,
+                                          BluetoothGattCharacteristic ch,
+                                          int status) {
+            handler.post(() -> {
+                if (connection != gatt || ch.getUuid().compareTo(COMMAND) != 0) return;
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    reading = false;
+                    setReadEnabled(true);
+                    resultView.setText("ESP32 menolak data dummy.");
+                    return;
+                }
+                int index = pendingSampleIndex;
+                pendingSampleIndex = -1;
+                if (index >= 0) readResult(index);
+            });
+        }
+
+        @Override
         @SuppressWarnings("deprecation")
         public void onCharacteristicRead(BluetoothGatt connection, BluetoothGattCharacteristic ch, int status) {
             if (Build.VERSION.SDK_INT < 33) finishRead(connection, ch.getUuid(), ch.getValue(), status);
@@ -199,8 +221,37 @@ public final class MainActivity extends Activity {
     };
 
     @SuppressWarnings("deprecation")
-    private void readSample(int index) {
+    private void sendSample(int index) {
         if (gatt == null || reading) return;
+        BluetoothGattService service = gatt.getService(SERVICE);
+        if (service == null) return;
+        BluetoothGattCharacteristic command = service.getCharacteristic(COMMAND);
+        if (command == null) return;
+        pendingSampleIndex = index;
+        reading = true;
+        readingToSend = null;
+        resultView.setText("Mengirim data " + SAMPLES[index] + " ke ESP32...");
+        setReadEnabled(false);
+        send.setEnabled(false);
+        byte[] value = SAMPLES[index].getBytes(StandardCharsets.UTF_8);
+        boolean started;
+        if (Build.VERSION.SDK_INT >= 33) {
+            started = gatt.writeCharacteristic(command, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS;
+        } else {
+            command.setValue(value);
+            started = gatt.writeCharacteristic(command);
+        }
+        if (!started) {
+            reading = false;
+            pendingSampleIndex = -1;
+            setReadEnabled(true);
+            resultView.setText("Pengiriman data ke ESP32 gagal dimulai.");
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void readResult(int index) {
+        if (gatt == null) return;
         BluetoothGattService service = gatt.getService(SERVICE);
         if (service == null) return;
         BluetoothGattCharacteristic ch = service.getCharacteristic(VALUES[index]);
@@ -236,6 +287,9 @@ public final class MainActivity extends Activity {
                 readingToSend = new Reading(SAMPLES[index], fields[0], micros);
                 resultView.setText(SAMPLES[index] + " / " + fields[0] + " / " + micros + " us");
                 send.setEnabled(!publishing);
+                if (!token.getText().toString().trim().isEmpty()) {
+                    publish();
+                }
             } catch (IllegalArgumentException invalid) {
                 resultView.setText("Format hasil ESP32 tidak cocok.");
             }
@@ -287,7 +341,7 @@ public final class MainActivity extends Activity {
                 .put("d1_sample_id", sample.sample())
                 .put("d1_label", sample.label())
                 .put("d1_inference_us", sample.inferenceUs())
-                .put("d1_source", "uci_replay_ble_android");
+                .put("d1_source", "uci_replay_ble_phone_to_esp");
             client.connect(options);
             client.publish("v1/devices/me/telemetry", json.toString().getBytes(StandardCharsets.UTF_8), 1, false);
             client.disconnect();

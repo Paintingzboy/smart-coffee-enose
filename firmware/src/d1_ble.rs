@@ -1,4 +1,5 @@
-//! Read-only BLE demo of the on-device D1 classifier.
+//! Bidirectional BLE demo of the on-device D1 classifier.
+//! The phone sends a D1 sample ID; ESP32 runs inference and returns the result.
 
 mod model;
 mod replay_d1;
@@ -12,7 +13,7 @@ use esp_idf_svc::{
             gatt::{
                 server::{EspGatts, GattsEvent},
                 AutoResponse, GattCharacteristic, GattId, GattServiceId, GattStatus, Permission,
-                Property,
+                Property, GattInterface, Handle,
             },
         },
         Ble, BtDriver, BtUuid,
@@ -24,16 +25,28 @@ use std::sync::{mpsc, Arc};
 const NAME: &str = "D1-BLE";
 const SERVICE: u128 = 0x08054a38_0d41_44ef_b709_c75e8b540100;
 const SAMPLE_UUIDS: [u128; 3] = [SERVICE + 1, SERVICE + 2, SERVICE + 3];
+const COMMAND_UUID: u128 = SERVICE + 4;
 const SAMPLES: &str = include_str!("d1_ap_demo_samples.txt");
 
 enum Event {
     Registered(u8),
     ServiceCreated(u16),
-    CharacteristicAdded,
     ServiceStarted,
     AdvertisingConfigured,
     Disconnected,
     Failed(&'static str),
+    Write {
+        interface: GattInterface,
+        conn_id: u16,
+        trans_id: u32,
+        handle: Handle,
+        need_rsp: bool,
+        value: Vec<u8>,
+    },
+    CharacteristicAdded {
+        attr_handle: Handle,
+        char_uuid: BtUuid,
+    },
 }
 
 fn main() -> Result<()> {
@@ -70,8 +83,25 @@ fn main() -> Result<()> {
             } => Event::ServiceCreated(service_handle),
             GattsEvent::CharacteristicAdded {
                 status: GattStatus::Ok,
+                attr_handle,
+                char_uuid,
                 ..
-            } => Event::CharacteristicAdded,
+            } => Event::CharacteristicAdded { attr_handle, char_uuid },
+            GattsEvent::Write {
+                conn_id,
+                trans_id,
+                handle,
+                need_rsp,
+                value,
+                ..
+            } => Event::Write {
+                interface,
+                conn_id,
+                trans_id,
+                handle,
+                need_rsp,
+                value: value.to_vec(),
+            },
             GattsEvent::ServiceStarted {
                 status: GattStatus::Ok,
                 ..
@@ -86,8 +116,10 @@ fn main() -> Result<()> {
         let _ = tx.send(result);
     })?;
 
-    let mut samples = SAMPLE_UUIDS.into_iter().zip(SAMPLES.lines());
     let mut service_handle = None;
+    let mut result_handles = [None::<Handle>; 3];
+    let mut command_handle = None::<Handle>;
+    let mut next_result = 0usize;
     let mut started = false;
     let mut adv_configured = false;
     gap.set_device_name(NAME)?;
@@ -110,21 +142,75 @@ fn main() -> Result<()> {
                     },
                     is_primary: true,
                 },
-                7,
+                8,
             )?,
             Event::ServiceCreated(handle) => {
                 service_handle = Some(handle);
-                let (uuid, sample) = samples
-                    .next()
-                    .ok_or_else(|| anyhow!("Tidak ada sampel D1"))?;
-                add_sample(&gatt, handle, uuid, sample)?;
+                let sample = SAMPLES.lines().next().ok_or_else(|| anyhow!("Tidak ada sampel D1"))?;
+                add_sample(&gatt, handle, SAMPLE_UUIDS[0], sample)?;
             }
-            Event::CharacteristicAdded => {
+            Event::CharacteristicAdded { attr_handle, char_uuid } => {
                 let handle = service_handle.ok_or_else(|| anyhow!("Layanan BLE belum dibuat"))?;
-                if let Some((uuid, sample)) = samples.next() {
-                    add_sample(&gatt, handle, uuid, sample)?;
-                } else {
+                for (index, uuid) in SAMPLE_UUIDS.iter().enumerate() {
+                    if char_uuid == BtUuid::uuid128(*uuid) {
+                        result_handles[index] = Some(attr_handle);
+                        if next_result == index {
+                            next_result += 1;
+                        }
+                        break;
+                    }
+                }
+                if char_uuid == BtUuid::uuid128(COMMAND_UUID) {
+                    command_handle = Some(attr_handle);
                     gatt.start_service(handle)?;
+                } else {
+                    if next_result < 3 {
+                        let sample = SAMPLES.lines().nth(next_result)
+                            .ok_or_else(|| anyhow!("Tidak ada sampel D1"))?;
+                        add_sample(&gatt, handle, SAMPLE_UUIDS[next_result], sample)?;
+                    } else if command_handle.is_none() {
+                        add_command(&gatt, handle)?;
+                    }
+                }
+            }
+            Event::Write { interface, conn_id, trans_id, handle, need_rsp, value } => {
+                if command_handle != Some(handle) {
+                    if need_rsp {
+                        let _ = gatt.send_response(interface, conn_id, trans_id, GattStatus::InvalidPdu, None);
+                    }
+                    continue;
+                }
+
+                let sample_id = String::from_utf8(value).unwrap_or_default();
+                let found = SAMPLES.lines().enumerate().find(|(_, line)| {
+                    line.split_once('|').is_some_and(|(id, _)| id == sample_id)
+                });
+                let (index, line) = match found {
+                    Some(found) => found,
+                    None => {
+                        if need_rsp {
+                            let _ = gatt.send_response(interface, conn_id, trans_id, GattStatus::InvalidPdu, None);
+                        }
+                        continue;
+                    }
+                };
+                let (id, features) = line.split_once('|').ok_or_else(|| anyhow!("Sampel D1 rusak"))?;
+                let output = replay_d1::serial_result(&format!("D1|{id}|{features}"))
+                    .map_err(|err| anyhow!("{err}"))?;
+                let fields: Vec<_> = output.split(',').collect();
+                if fields.len() < 4 {
+                    if need_rsp {
+                        let _ = gatt.send_response(interface, conn_id, trans_id, GattStatus::InvalidPdu, None);
+                    }
+                    continue;
+                }
+                let value = format!("{},{}", fields[2], fields[3]);
+                if let Some(result_handle) = result_handles[index] {
+                    gatt.set_attr(result_handle, value.as_bytes())?;
+                    log::info!("D1 BLE: {id} diproses di ESP32 sebagai {}", fields[2]);
+                }
+                if need_rsp {
+                    let _ = gatt.send_response(interface, conn_id, trans_id, GattStatus::Ok, None);
                 }
             }
             Event::ServiceStarted => {
@@ -170,6 +256,24 @@ fn add_sample<'a>(
             AutoResponse::ByGatt,
         ),
         value.as_bytes(),
+    )?;
+    Ok(())
+}
+
+fn add_command<'a>(
+    gatt: &EspGatts<'a, Ble, Arc<BtDriver<'a, Ble>>>,
+    handle: u16,
+) -> Result<()> {
+    gatt.add_characteristic(
+        handle,
+        &GattCharacteristic::new(
+            BtUuid::uuid128(COMMAND_UUID),
+            Permission::Write.into(),
+            Property::Write.into(),
+            64,
+            AutoResponse::ByGatt,
+        ),
+        b"uci-100",
     )?;
     Ok(())
 }

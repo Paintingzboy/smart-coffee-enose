@@ -12,7 +12,7 @@ const ROWS = [
 ]
 
 export default function ReplayPage() {
-  const { devices, deviceId } = useApp()
+  const { devices, deviceId, status } = useApp()
   const dev = devices.find((d) => d.device_id === deviceId)
 
   return (
@@ -46,6 +46,13 @@ export default function ReplayPage() {
               </div>
             ) : (
               <p className="text-sm text-ink-soft">Belum ada perangkat terpilih.</p>
+            )}
+            {status?.d1_relay?.latest && (
+              <div className="mt-3 rounded-lg border border-line bg-bench p-3 text-sm">
+                <p className="text-xs text-ink-soft">Hasil relay terakhir</p>
+                <p className="mt-1 font-medium">{status.d1_relay.latest.sample_id} · {status.d1_relay.latest.label}</p>
+                <p className="num text-xs text-ink-faint">{status.d1_relay.latest.inference_us} µs</p>
+              </div>
             )}
           </Panel>
         </div>

@@ -174,6 +174,13 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between"><span className="text-sm text-ink-soft">Vektor host diuji</span><b className="num">100</b></div>
               <div className="flex items-center justify-between"><span className="text-sm text-ink-soft">Beda label</span><b className="num">0</b></div>
               <div className="flex items-center justify-between"><span className="text-sm text-ink-soft">Selisih skor maks.</span><b className="num">~1.20×10⁻⁷</b></div>
+              {status?.d1_relay?.latest && (
+                <div className="rounded-lg border border-line bg-bench p-3 text-sm">
+                  <p className="text-xs text-ink-soft">Hasil terakhir dari HP → ESP32 → MQTT</p>
+                  <p className="mt-1 font-medium">{status.d1_relay.latest.sample_id || '—'} · {status.d1_relay.latest.label || '—'}</p>
+                  <p className="num text-xs text-ink-faint">{status.d1_relay.latest.inference_us ?? '—'} µs</p>
+                </div>
+              )}
               <Progress value={1} tone="bean" label="Paritas replay host" />
               <a href="#/replay" className="btn-ghost mt-2 w-full">Buka detail replay</a>
             </div>

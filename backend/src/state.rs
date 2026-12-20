@@ -29,6 +29,7 @@ pub struct AppState {
     pub tb: Option<ThingsBoard>,
     pub devices: RwLock<HashMap<String, DeviceLive>>,
     pub d1_relay_last_seen: RwLock<Option<DateTime<Utc>>>,
+    pub d1_relay_latest: RwLock<Option<serde_json::Value>>,
     /// Sesi yang belum selesai: measurement_id → info pemantauan.
     pub active: RwLock<HashMap<String, ActiveSession>>,
     pub list_cache: RwLock<Option<(Instant, Arc<Vec<MeasurementRow>>)>>,
@@ -177,6 +178,7 @@ impl AppState {
             tb,
             devices: RwLock::new(HashMap::new()),
             d1_relay_last_seen: RwLock::new(None),
+            d1_relay_latest: RwLock::new(None),
             active: RwLock::new(HashMap::new()),
             list_cache: RwLock::new(None),
             health_cache: RwLock::new(None),
