@@ -1,0 +1,31 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[indonesian]{babel}
+\usepackage{graphicx,booktabs}
+\input{nilai.tex}
+\begin{document}
+\section*{Laporan Model D1: Gas Sensor Array Under Flow Modulation}
+Kelas: acetone, ethanol, campuran, dan udara (12 kelas). Validasi: GroupKFold per batch.
+Manifes uji dibekukan pada commit \texttt{\MManifestCommit}; SHA-256 manifes \texttt{\MManifestSha}.
+Seluruh angka pada laporan dibaca otomatis dari berkas di \texttt{hasil/D1}.
+
+\section*{Validasi silang}
+Konfigurasi terpasang: \MDeploy.
+\par\medskip \MCVTable
+\par\medskip\includegraphics[width=\linewidth]{lipatan.pdf}
+
+\section*{Matriks kerancuan (int8, dinormalkan per baris)}
+\par\centering\includegraphics[width=.8\linewidth]{kerancuan.pdf}\par
+
+\section*{Paritas dan kinerja pada ESP32-S3}
+Paritas host: \MParityHost. Paritas papan: \MParityBoard.
+SHA-256 bobot: \texttt{\MModelSha}.
+\par\medskip \MHWTable
+\par\medskip Kondisi cache: \MBenchCache. Cakupan: \MBenchScope.
+
+\section*{Batas interpretasi}
+Replay memutar ulang fitur rekaman UCI; akurasi replay \emph{tidak} sama dengan akurasi
+pengenalan gas nyata. Beberapa batch uji tidak memuat seluruh kelas, sehingga
+simpangan baku antarlipatan besar. [PERLU VERIFIKASI] pengujian dengan sensor fisik.
+\end{document}

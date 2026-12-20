@@ -18,3 +18,5 @@ data/*/*.zip
 data/*/gas+sensor*/
 __pycache__/
 *.pyc
+laporan_otomatis/build/
+laporan_model/build/
