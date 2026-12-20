@@ -1,0 +1,138 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[bahasai]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{listings}
+\geometry{a4paper,margin=2.5cm}
+\hypersetup{hidelinks}
+\title{Laporan Penugasan Teknologi IoT\\
+\large Kelas 5A -- D1 Gas Sensor Array Under Flow Modulation}
+\author{Kelompok [ISI NOMOR] -- [ISI NAMA ANGGOTA]}
+\date{[ISI TANGGAL]}
+\begin{document}
+\maketitle
+
+\section{Ringkasan}
+Laporan ini merangkum pekerjaan yang telah terdokumentasi untuk tugas P1 pada
+himpunan data D1. Hasil model berasal dari lima lipatan \em{GroupKFold} berdasarkan
+batch harian. Pembekuan data uji dibuktikan oleh \texttt{hasil/D1/manifes\_uji.json}
+dan nilai hash \texttt{5b95dd66176fd80d26778073c3af8e16d06583862bd76c9feca7149ce69edec2}.
+
+\section{Data dan Pembagian}
+D1 memiliki 58 seri waktu, 12 kelas, dan lima batch pada empat hari. Kartu data
+ada pada \texttt{data/D1/kartu\_data\_D1.md}; hash arsip dan berkas diekstraksi ada
+pada \texttt{data/D1/checksums.sha256}. Satuan pembagian adalah batch, sehingga satu
+batch utuh dipakai sebagai uji pada setiap lipatan.
+
+Penskalaan dibuat ulang di dalam lipatan latih. Proses tuning model utama memakai
+lingkar dalam berdasarkan batch, sedangkan skor ringkasan dipilih dari lima lipatan
+uji luar. Kelas yang tidak hadir pada lipatan uji dicatat pada manifes dan metrik
+per lipatan.
+
+\section{Metode dan Model}
+Garis dasar adalah \em{StandardScaler} diikuti regresi logistik, dengan $C=1$,
+\texttt{lbfgs}, maksimum 2000 iterasi, dan seed 20262027. Model utama adalah
+{\em StandardScaler}, PCA, dan regresi logistik. Grid tuning adalah $C \in
+\{0.1,1,10\}$ dan empat hingga 16 komponen PCA. Model deployment memakai 4 komponen
+PCA dan $C=10$, sesuai \texttt{hasil/D1/metrik\_model.json}.
+
+Bobot int8 berukuran 8416 byte. Anggaran parameter yang dinyatakan adalah 12~288 byte
+dan anggaran buffer numerik 4096 byte. Anggaran ini merupakan keputusan desain,
+bukan hasil pengukuran stack atau flash papan.
+
+\section{Hasil Model}
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Batch uji & Macro-F1 & Balanced acc. & Akurasi & $n$ uji \\
+\midrule
+day-1-morning & 0.8333 & 0.8500 & 0.8947 & 19 \\
+day-3-morning & 0.4697 & 0.5455 & 0.5455 & 11 \\
+day-2-morning & 0.8519 & 0.8889 & 0.9000 & 10 \\
+day-2-afternoon & 0.7037 & 0.7778 & 0.8000 & 10 \\
+day-4-afternoon & 0.6667 & 0.6667 & 0.6250 & 8 \\
+\midrule
+\textbf{Rata-rata} & \textbf{0.7797} & \textbf{0.8066} & \textbf{0.8083} & \\
+\textbf{SD lipatan} & \textbf{0.1447} & \textbf{0.1353} & \textbf{0.1464} & \\
+\bottomrule
+\end{tabular}
+\caption{Metrik garis dasar. Sumber: \texttt{hasil/D1/skor\_per\_lipatan.csv}
+dan \texttt{hasil/D1/metrik\_basel\-ine.json}.}
+\end{table}
+
+Ringkasan model utama f32 dan int8 sama:
+Macro-F1 rata-rata 0.7797 (SD 0.1447), balanced accuracy rata-rata 0.8066
+(SD 0.1353), dan akurasi rata-rata 0.8083 (SD 0.1464).
+Sumbernya \texttt{hasil/D1/metrik\_model.json}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{gbr/skor_per_lipatan.pdf}
+\caption{Skor model utama pada lima lipatan. Sumber data:
+\texttt{dok/dat/skor\_per\_lipatan.dat}; skrip:
+\texttt{dok/gnuplot/skor\_per\_lipatan.gp}.}
+\end{figure}
+
+\section{Kesetaraan dan Kinerja di Papan}
+Pengujian Rust host atas 100 vektor menghasilkan nol ketidaksepakatan label.
+Selisih skor maksimum dicatat sekitar $1.20\times10^{-7}$ pada
+\texttt{hasil/D1/paritas\_host.csv}; ambang paritas yang dinyatakan adalah
+$10^{-4}$.
+
+Pengukuran ESP32 yang tersedia pada 160 MHz mencatat 1000 inferensi:
+median 866~$\mu$s, p95 884~$\mu$s, dan maksimum 897~$\mu$s.
+Pengukuran terjadi setelah 10 pemanasan dan cache tidak di-flush.
+Sumber: \texttt{hasil/D1/benchmark\_papan/20261220T075927888482Z/ringkasan.json}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{gbr/waktu_inferensi.pdf}
+\caption{Sebaran waktu inferensi ESP32. Sumber data:
+\texttt{dok/dat/waktu\_inferensi.dat}; skrip:
+\texttt{dok/gnuplot/waktu\_inferensi.gp}.}
+\end{figure}
+
+\section{Bukti Pengujian dan Status Terbuka}
+\begin{longtable}{p{0.16\textwidth}p{0.50\textwidth}p{0.22\textwidth}}
+\toprule
+Kode & Bukti/hasil & Status \\
+\midrule
+T-DAT-01 & Hash arsip dan berkas diekstraksi pada \texttt{data/D1/checksums.sha256} & LULUS \\
+T-DAT-02 & 58 seri, lima batch, dan perhitungan lokal pada kartu data & [PERLU VERIFIKASI] tanggal unduh \\
+T-VAL-01 & Manifes dan lima batch uji pada \texttt{hasil/D1/manifes\_uji.json} & LULUS \\
+T-VAL-02 & Commit manifes \texttt{70300a9} pada riwayat Git & LULUS \\
+T-VAL-03 & Penskalaan di dalam lipatan pada skrip pelatihan & LULUS \\
+T-MOD-01 & Garis dasar pada \texttt{hasil/D1/metrik\_baseline.json} & LULUS \\
+T-MOD-02 & Metrik tiap lipatan pada \texttt{hasil/D1/skor\_per\_lipatan.csv} & LULUS \\
+T-INF-01 & 100 vektor host pada \texttt{hasil/D1/paritas\_host.csv} & LULUS untuk host \\
+T-INF-03 & Hasil 1000 inferensi pada \texttt{hasil/D1/benchmark\_papan/...} & LULUS \\
+T-RPL-01 & \texttt{hasil/D1/replay\_papan.log} & [PERLU VERIFIKASI] metode dan port akhir \\
+T-LIV-01 & Belum ada rekaman live beracuan & BELUM \\
+T-MQTT-* & Firmware saat ini memakai topik ThingsBoard lama; payload IoT5 masih terbatas & BELUM \\
+T-OTA-* & OTA ThingsBoard ada, tetapi T-OTA-01 sampai T-OTA-07 belum dijalankan menurut kontrak IoT5 & BELUM \\
+\bottomrule
+\end{longtable}
+
+\section{Keterbatasan dan Klaim}
+Replay UCI membuktikan kesetaraan komputasi dan rantai inferensi terhadap
+data UCI; tidak membuktikan akurasi pengenalan gas pada larik fisik yang dipasang.
+Mode live belum dijalankan dan belum ada garis dasar sensor, waktu pemanasan, atau
+hanyutan yang terbukti.
+
+Kontrak MQTT dan OTA belum dibekukan lintas kelas. Implementasi OTA yang ada
+menggunakan ThingsBoard dan belum memiliki bukti lengkap untuk tujuh skenario
+Lampiran C. Tanggal unduh D1 dan nomor revisi lembar data papan juga belum
+dicantumkan sebagai bukti final.
+
+\section{Pernyataan Integritas}
+Seluruh angka kinerja di atas memiliki berkas sumber pada bagian yang bersangkutan.
+Belum ada klaim bahwa mode live, MQTT kontrak IoT5, atau OTA kontrak IoT5 telah
+berhasil. Arsip tidak boleh memuat kredensial, token, kunci privat, atau rahasia
+perangkat. Butir rahasia yang pernah ada harus ditangani sesuai Bagian 17 panduan.
+\end{document}

@@ -3,15 +3,13 @@ import { AppProvider } from './lib/app'
 import Navbar, { ROUTES } from './components/Navbar'
 import { Footer, OperatorDialog, Toasts } from './components/Chrome'
 import DashboardPage from './pages/DashboardPage'
-import AnalyticsPage from './pages/AnalyticsPage'
-import ClassificationPage from './pages/ClassificationPage'
 import DevicesPage from './pages/DevicesPage'
 import AboutPage from './pages/AboutPage'
+import ReplayPage from './pages/ReplayPage'
 
 const PAGES = {
   '/dashboard': DashboardPage,
-  '/analytics': AnalyticsPage,
-  '/classification': ClassificationPage,
+  '/replay': ReplayPage,
   '/devices': DevicesPage,
   '/about': AboutPage,
 }
@@ -35,7 +33,7 @@ export default function App() {
   const Page = PAGES[route]
   useEffect(() => {
     const label = ROUTES.find((r) => r.path === route)?.label
-    document.title = `${label} — Smart Coffee E-Nose`
+    document.title = `${label} — IoT Sensor Gas D1`
   }, [route])
   return (
     <AppProvider>

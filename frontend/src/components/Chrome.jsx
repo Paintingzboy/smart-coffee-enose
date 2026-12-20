@@ -49,7 +49,7 @@ export function OperatorDialog() {
           <h2 id="op-title" className="flex items-center gap-2 panel-title"><KeyRound className="h-5 w-5 text-roast" /> Mode operator</h2>
           <button type="button" onClick={() => setOperatorOpen(false)} className="rounded p-1 text-ink-soft hover:bg-bench" aria-label="Tutup"><X className="h-5 w-5" /></button>
         </div>
-        <p className="mb-4 text-sm text-ink-soft">Merekam, kalibrasi, OTA, dan mengubah QC hanya bisa dilakukan operator. Pengunjung lain tetap bisa melihat data.</p>
+        <p className="mb-4 text-sm text-ink-soft">Perintah perangkat, OTA, dan konfigurasi hanya bisa dilakukan operator. Pengunjung lain tetap bisa melihat status dan hasil.</p>
         <label className="label" htmlFor="opkey">Kunci operator</label>
         <input id="opkey" type="password" autoFocus className="field" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="current-password" />
         {err && <p className="mt-2 text-sm text-danger">{err}</p>}
@@ -99,7 +99,7 @@ export function Footer() {
       </div>
       <div className="border-t border-white/10">
         <p className="mx-auto max-w-7xl px-4 py-4 text-xs sm:px-6">
-          © 2026 Smart Coffee E-Nose — Departemen Teknik Instrumentasi ITS. Dibangun dengan Rust (Axum), React, Azure SQL, dan ThingsBoard. Di-host di Railway.
+          © 2026 {SITE.title} — Departemen Teknik Instrumentasi ITS. Dibangun dengan Rust (Axum), React, MQTT, dan ThingsBoard. Di-host di Railway.
         </p>
       </div>
     </footer>

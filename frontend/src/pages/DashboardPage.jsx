@@ -1,121 +1,183 @@
-import { useMemo } from 'react'
-import { Radio, Cpu, PlayCircle } from 'lucide-react'
+import { Cpu } from 'lucide-react'
 import { useApp } from '../lib/app'
-import { useDeviceLive, usePolling } from '../lib/hooks'
 import { SITE } from '../config/site'
-import { StatusBar, SensorCards, AromaStrip, referenceVector } from '../components/Live'
-import { ResponseCurve, FingerprintRadar } from '../components/Charts'
-import { PredictionCard, ModelPanel } from '../components/ResultCard'
-import { Panel, Badge, Empty, Progress } from '../components/ui'
-import { DEVICE_STATES } from '../lib/sensors'
-import { fingerprintFromSamples, normalize } from '../lib/signal'
 import { ago, dateTime } from '../lib/format'
+import { Badge, Empty, Panel, Progress } from '../components/ui'
 
-function liveFingerprint(device, history, samples) {
-  if (samples?.length > 5) return { vec: fingerprintFromSamples(samples), from: 'pengukuran terakhir' }
-  const { ref } = referenceVector(device, history)
-  const v = device?.live?.v
-  if (!ref || !v) return { vec: null }
-  const d = v.map((x, k) => (Number.isFinite(x) && Number.isFinite(ref[k]) ? Math.abs(x - ref[k]) : 0))
-  return { vec: d.some((x) => x > 1e-4) ? normalize(d) : null, from: 'pembacaan live' }
-}
+const FOLD_METRICS = [
+  { batch: 'day-1-morning', f1: 0.7133, balanced: 0.7500 },
+  { batch: 'day-3-morning', f1: 0.6667, balanced: 0.7273 },
+  { batch: 'day-2-morning', f1: 1.0000, balanced: 1.0000 },
+  { batch: 'day-2-afternoon', f1: 0.8519, balanced: 0.8889 },
+  { batch: 'day-4-afternoon', f1: 0.6667, balanced: 0.6667 },
+]
 
 export default function DashboardPage() {
-  const { status, statusError, device, deviceId, devices, model } = useApp()
-  const live = useDeviceLive(deviceId, 2000)
-  const stats = usePolling('/stats', 10000)
-  const dev = live.device || device
-  const fp = useMemo(() => liveFingerprint(dev, live.history, live.samples), [dev, live.history, live.samples])
-  const latest = stats.data?.latest
-  const recording = dev?.state === 'recording'
+  const { status, statusError, devices, model } = useApp()
+
+  const deviceOnline = devices.filter((d) => d.online).length
+  const dbOk = status?.database?.ok
+  const tbOk = status?.thingsboard?.ok
+  const backendOk = status?.backend?.ok
 
   return (
     <>
       <section className="hero-bg text-white">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:py-14">
-          <div className="min-w-0">
-            <p className="inline-block max-w-full rounded-md bg-white/10 px-2.5 py-1 text-xs text-white/80">
-              {SITE.department} · {SITE.campus}
-            </p>
-            <h1 className="mt-4 font-display text-[2.6rem] font-bold leading-[1.05] sm:text-5xl lg:text-6xl">
-              SMART COFFEE<br />E-NOSE DASHBOARD
-            </h1>
-            <p className="mt-4 max-w-xl text-base text-white/80 sm:text-lg">
-              Platform monitoring real-time dan analisis karakteristik aroma biji kopi berbasis Electronic Nose — 8 sensor gas MOS, ESP32-S3, dan TinyML.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a href="#/classification" className="btn bg-roast px-5 py-2.5 text-white hover:bg-roast-dark"><PlayCircle className="h-4 w-4" />Mulai pengujian sampel</a>
-              <a href="#/analytics" className="btn border border-white/25 px-5 py-2.5 text-white hover:bg-white/10">Lihat riwayat data</a>
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
+          <p className="inline-block rounded-md bg-white/10 px-2.5 py-1 text-xs text-white/80">
+            {SITE.department} · {SITE.campus}
+          </p>
+          <div className="mt-5 grid gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-end">
+            <div>
+              <h1 className="font-display text-4xl font-bold leading-tight sm:text-5xl">
+                Sistem Inferensi<br />Sensor Gas D1
+              </h1>
+              <p className="mt-4 max-w-2xl text-base text-white/80 sm:text-lg">
+                Pantauan ESP32-S3, replay dataset UCI, inferensi TinyML, telemetri MQTT, dan pembaruan OTA.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+                <p className="text-xs text-white/60">Perangkat daring</p>
+                <p className="num mt-1 text-3xl font-semibold">{deviceOnline}/{devices.length}</p>
+              </div>
+              <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+                <p className="text-xs text-white/60">Sumber D1</p>
+                <p className="mt-1 font-display text-xl font-semibold">UCI 58 seri</p>
+              </div>
             </div>
           </div>
-          <AromaStrip device={dev} samples={live.samples} />
         </div>
       </section>
 
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-        <StatusBar status={status} device={dev} error={statusError} />
-
-        {recording && (
-          <a href="#/classification" className="panel flex flex-wrap items-center gap-4 p-4 hover:border-signal">
-            <Radio className="h-5 w-5 text-signal pulse-dot" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">Sedang merekam {dev.measurement_id}</p>
-              <div className="mt-2"><Progress value={(dev.samples_done || 0) / (dev.samples_total || 1)} tone="signal" label="Progres rekaman" /></div>
-            </div>
-            <span className="num text-sm text-ink-soft">{dev.samples_done}/{dev.samples_total} sampel</span>
-          </a>
+        {statusError && (
+          <div className="rounded-lg border border-danger/30 bg-danger-light px-4 py-3 text-sm text-danger">
+            Status platform tidak dapat diperbarui: {statusError}
+          </div>
         )}
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
-          <Panel title="Live sensor monitoring" subtitle={dev ? `${dev.device_id} · diperbarui ${ago(dev.seconds_since_seen)}` : 'Belum ada perangkat'}
-            actions={dev && !dev.online && <Badge tone="danger">Data basi — perangkat offline</Badge>}>
-            {dev ? <SensorCards device={dev} history={live.history} samples={live.samples} /> : (
-              <Empty icon={Cpu} title="Belum ada ESP32 yang terhubung">
-                Nyalakan ESP32-S3 dengan firmware terbaru. Perangkat akan muncul otomatis di sini dalam beberapa detik setelah tersambung WiFi.
-              </Empty>
-            )}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Panel className="p-4" title="Backend">
+            <Badge tone={backendOk ? 'ok' : 'danger'} dot>{backendOk ? 'Daring' : 'Tidak tersedia'}</Badge>
+            <p className="mt-2 text-xs text-ink-faint">{status?.backend?.latency_ms ? `${status.backend.latency_ms.toFixed(1)} ms` : 'Menunggu status'}</p>
           </Panel>
-          <Panel title="Aroma fingerprint" subtitle={fp.from ? `Respons |ΔV| 8 kanal, dinormalisasi — ${fp.from}` : 'Respons relatif 8 kanal'}>
-            <FingerprintRadar a={fp.vec} aLabel="Fingerprint" />
-            <p className="mt-1 text-xs text-ink-faint">Bentuk pola yang dibandingkan, bukan besarnya. Sensor MOS tidak selektif — pola gabunganlah yang membedakan aroma.</p>
+          <Panel className="p-4" title="Basis data">
+            <Badge tone={dbOk ? 'ok' : 'danger'} dot>{dbOk ? 'Daring' : 'Tidak tersedia'}</Badge>
+            <p className="mt-2 text-xs text-ink-faint">{status?.database?.kind || 'Belum terdeteksi'}</p>
+          </Panel>
+          <Panel className="p-4" title="ThingsBoard">
+            <Badge tone={tbOk ? 'ok' : 'warn'} dot>{tbOk ? 'Terhubung' : 'Belum terhubung'}</Badge>
+            <p className="mt-2 text-xs text-ink-faint">{status?.thingsboard?.latency_ms ? `${status.thingsboard.latency_ms.toFixed(1)} ms` : 'Konfigurasi belum aktif'}</p>
+          </Panel>
+          <Panel className="p-4" title="ESP32-S3">
+            <Badge tone={deviceOnline ? 'live' : 'neutral'} dot>{deviceOnline ? `${deviceOnline} daring` : 'Belum ada'}</Badge>
+            <p className="mt-2 text-xs text-ink-faint">{devices.length ? `${devices.length} terdaftar` : 'Menunggu heartbeat'}</p>
           </Panel>
         </div>
 
-        <Panel title="Kurva respons sensor" subtitle={live.measurementId ? `Pengukuran ${live.measurementId}` : 'Pengukuran aktif atau terakhir pada perangkat ini'}>
-          <ResponseCurve samples={live.samples} emptyText="Tekan “Mulai rekam” di halaman Klasifikasi Kopi untuk memulai pengukuran 500 detik." />
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.45fr_1fr]">
+          <Panel title="Model D1 — penilaian antar-batch" subtitle="D1 · klasifikasi 12 kelas · 5 lipatan GroupKFold">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-xl bg-bench p-4">
+                <p className="text-xs text-ink-soft">Macro-F1</p>
+                <p className="num mt-1 text-2xl font-semibold">0.7797</p>
+                <p className="text-xs text-ink-faint">SD lipatan 0.1447</p>
+              </div>
+              <div className="rounded-xl bg-bench p-4">
+                <p className="text-xs text-ink-soft">Balanced accuracy</p>
+                <p className="num mt-1 text-2xl font-semibold">0.8066</p>
+                <p className="text-xs text-ink-faint">SD lipatan 0.1353</p>
+              </div>
+              <div className="rounded-xl bg-bench p-4">
+                <p className="text-xs text-ink-soft">Bobot int8</p>
+                <p className="num mt-1 text-2xl font-semibold">8.416</p>
+                <p className="text-xs text-ink-faint">KB parameter numerik</p>
+              </div>
+            </div>
+            <div className="mt-5 overflow-x-auto">
+              <table className="table-base">
+                <thead><tr><th>Batch uji</th><th>Macro-F1</th><th>Balanced accuracy</th></tr></thead>
+                <tbody>
+                  {FOLD_METRICS.map((r) => (
+                    <tr key={r.batch}>
+                      <td className="num">{r.batch}</td>
+                      <td className="num">{r.f1.toFixed(4)}</td>
+                      <td className="num">{r.balanced.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          <Panel title="Kesehatan penerimaan" subtitle="Layanan IoT5">
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Badge tone="warn" dot>Kontrak MQTT draf</Badge>
+                <Badge tone="neutral" dot>Uji end-to-end terbuka</Badge>
+              </div>
+              <p className="text-sm text-ink-soft">
+                Penerimaan inferensi berbasis skema tersedia di backend. Pengujian QoS 1, deduplikasi, dan pemutusan jaringan masih perlu dibuktikan.
+              </p>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <Panel title="Alur komunikasi" subtitle="Rantai data ujung ke ujung">
+            <div className="space-y-3">
+              {['ESP32-S3', 'MQTT / ThingsBoard', 'Backend Railway', 'Dashboard'].map((s, i) => (
+                <div key={s} className="flex items-center gap-3">
+                  <div className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ${i === 0 ? 'bg-roast text-white' : 'bg-bench text-ink-soft'}`}>{i + 1}</div>
+                  <div className="min-w-0 flex-1"><p className="text-sm font-medium">{s}</p>{i < 3 && <div className="mt-2 h-px bg-line" />}</div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel title="Replay D1" subtitle="Keluaran ESP32/host">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between"><span className="text-sm text-ink-soft">Vektor host diuji</span><b className="num">100</b></div>
+              <div className="flex items-center justify-between"><span className="text-sm text-ink-soft">Beda label</span><b className="num">0</b></div>
+              <div className="flex items-center justify-between"><span className="text-sm text-ink-soft">Selisih skor maks.</span><b className="num">~1.20×10⁻⁷</b></div>
+              <Progress value={1} tone="bean" label="Paritas replay host" />
+              <a href="#/replay" className="btn-ghost mt-2 w-full">Buka detail replay</a>
+            </div>
+          </Panel>
+
+          <Panel title="Waktu inferensi" subtitle="ESP32-S3 · 160 MHz · 1000 ulangan">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div><p className="num text-xl font-semibold">866</p><p className="text-xs text-ink-soft">median µs</p></div>
+              <div><p className="num text-xl font-semibold">884</p><p className="text-xs text-ink-soft">p95 µs</p></div>
+              <div><p className="num text-xl font-semibold">897</p><p className="text-xs text-ink-soft">maks. µs</p></div>
+            </div>
+            <p className="mt-4 text-xs text-ink-faint">Timer di sekitar fungsi inferensi. Belum termasuk serial atau jaringan.</p>
+          </Panel>
+        </div>
+
+        <Panel title="Perangkat terdaftar" subtitle="Versi firmware dan status koneksi">
+          {devices.length ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              {devices.map((d) => (
+                <article key={d.device_id} className="flex items-center gap-3 rounded-xl border border-line p-4">
+                  <Cpu className="h-6 w-6 shrink-0 text-ink-soft" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{d.device_id}</p>
+                    <p className="text-xs text-ink-soft">fw {d.fw_version || '—'} · {ago(d.seconds_since_seen)}</p>
+                  </div>
+                  <Badge tone={d.online ? 'live' : 'danger'} dot>{d.online ? 'Daring' : 'Luring'}</Badge>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Empty icon={Cpu} title="Belum ada perangkat">Perangkat akan muncul setelah mengirim heartbeat pertama.</Empty>
+          )}
         </Panel>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Panel title="Hasil klasifikasi terakhir" subtitle={latest ? dateTime(latest.finished_at || latest.created_at) : 'Belum ada pengukuran selesai'}>
-            {latest ? <PredictionCard row={latest} threshold={model?.confidence_threshold} /> : <Empty title="Belum ada hasil">Hasil pertama tampil setelah satu pengukuran selesai.</Empty>}
-            <div className="mt-4"><ModelPanel model={model} /></div>
-          </Panel>
-          <Panel title="Semua perangkat" subtitle="Lima unit DAQ dapat dipantau sekaligus">
-            {devices.length ? (
-              <ul className="divide-y divide-line">
-                {devices.map((d) => {
-                  const st = DEVICE_STATES[d.state] || { label: d.state, tone: 'neutral' }
-                  return (
-                    <li key={d.device_id} className="flex flex-wrap items-center gap-3 py-3">
-                      <Cpu className="h-5 w-5 text-ink-soft" aria-hidden />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium">{d.device_id} <span className="text-xs font-normal text-ink-faint">fw {d.fw_version}</span></p>
-                        <p className="text-xs text-ink-soft">{d.measurement_id || 'Tidak ada pengukuran aktif'} · {ago(d.seconds_since_seen)}</p>
-                      </div>
-                      <Badge tone={d.online ? st.tone : 'danger'} dot pulse={d.online && st.tone === 'live'}>{d.online ? st.label : 'Offline'}</Badge>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : <Empty icon={Cpu} title="Belum ada perangkat">ESP32 muncul otomatis saat mengirim heartbeat pertama.</Empty>}
-            {stats.data && (
-              <div className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4 text-center">
-                <div><p className="num text-2xl font-semibold">{stats.data.by_status?.completed || 0}</p><p className="text-xs text-ink-soft">Pengukuran selesai</p></div>
-                <div><p className="num text-2xl font-semibold">{stats.data.coffees?.length || 0}<span className="text-base text-ink-faint">/18</span></p><p className="text-xs text-ink-soft">Coffee_ID terukur</p></div>
-                <div><p className="num text-2xl font-semibold">{(stats.data.by_qc?.SUSPECT || 0) + (stats.data.by_qc?.REJECT || 0)}</p><p className="text-xs text-ink-soft">Ditandai QC</p></div>
-              </div>
-            )}
-          </Panel>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-faint">
+          <span>Model: {model?.name || model?.model_name || 'Model D1'}</span>
+          {status?.backend?.server_time && <span>Server: {dateTime(status.backend.server_time)}</span>}
         </div>
       </div>
     </>

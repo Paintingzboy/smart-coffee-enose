@@ -5,10 +5,9 @@ import { setOperatorKey } from '../lib/api'
 import { SITE } from '../config/site'
 
 export const ROUTES = [
-  { path: '/dashboard', label: 'Dashboard' },
-  { path: '/analytics', label: 'Analisis & Riwayat' },
-  { path: '/classification', label: 'Klasifikasi Kopi' },
-  { path: '/devices', label: 'Perangkat & OTA' },
+  { path: '/dashboard', label: 'Ringkasan' },
+  { path: '/replay', label: 'Replay D1' },
+  { path: '/devices', label: 'Perangkat' },
   { path: '/about', label: 'Tentang' },
 ]
 

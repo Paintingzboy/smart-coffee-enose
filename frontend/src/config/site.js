@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 export const SITE = {
-  title: 'Smart Coffee E-Nose',
+  title: 'IoT Sensor Gas D1',
   department: 'Departemen Teknik Instrumentasi',
   faculty: 'Fakultas Vokasi',
   campus: 'Institut Teknologi Sepuluh Nopember',
