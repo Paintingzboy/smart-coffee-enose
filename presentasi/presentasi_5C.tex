@@ -1,0 +1,166 @@
+\PassOptionsToPackage{table}{xcolor}
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{pembuka}
+\title{Sistem IoT untuk Inferensi Sensor Gas}
+\subtitle{Sisi Platform: MQTT, Backend, Database, Dashboard, OTA (Kelas 5C)}
+\author{Kelas 5A -- Kelompok 4 (pasangan Kelas 5C)\\Dio Rifki Dzaky Alvaro (2042241102)\\Shauqi Athallah Putra Rizary (2042241037)}
+\institute{Teknik Instrumentasi, ITS}
+\date{Dosen: Ahmad Radhy, S.Si., M.Si.}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+
+\begin{frame}{Tujuan Sisi Platform}
+Menerima hasil inferensi dari ESP32-S3, menyimpannya dengan aman, dan menampilkannya:
+\begin{itemize}
+\item Terima data lewat \textbf{MQTT} (ThingsBoard Cloud EU).
+\item \textbf{Backend} memeriksa tiap pesan sesuai kontrak (skema JSON), membuang duplikat, dan menyimpan ke \textbf{Azure SQL}.
+\item \textbf{Dashboard} menampilkan status perangkat, hasil terakhir, tren, alarm, dan isi database.
+\item \textbf{OTA}: kirim firmware baru ke perangkat dengan aman, lengkap dengan rollback.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Arsitektur Sistem}
+\centering
+\begin{tikzpicture}[node distance=10mm]
+\node[kotak] (esp) {ESP32-S3\\model D1 int8};
+\node[kotak,right=of esp] (hp) {HP\\aplikasi gateway};
+\node[kotak,right=of hp] (tb) {ThingsBoard\\Cloud EU};
+\node[kotak,below=of tb] (be) {Backend Rust\\(Railway)};
+\node[kotak,left=of be] (db) {Azure SQL};
+\node[kotak,left=of db] (dash) {Dashboard\\web};
+\draw[panah] (esp) -- node[above,font=\scriptsize]{BLE} (hp);
+\draw[panah] (hp) -- node[above,font=\scriptsize]{MQTT TLS 8883} (tb);
+\draw[panah] (tb) -- node[right,font=\scriptsize]{WebSocket} (be);
+\draw[panah] (be) -- (db);
+\draw[panah] (db) -- (dash);
+\end{tikzpicture}\par\vspace{2mm}
+\footnotesize HP hanya perantara internet. Perhitungan model tetap di ESP32-S3.
+\end{frame}
+
+\begin{frame}{Kontrak MQTT}
+\small
+\begin{itemize}
+\item Topik: \texttt{iot5/\{tenant\}/\{device\_id\}/telemetry/inference}
+\item Skema JSON versi 1.0 (\texttt{backend/contracts/inference-v1.json}). Medan wajib: \texttt{msg\_id}, \texttt{ts}, \texttt{mode}, \texttt{synthetic}, \texttt{model\_sha256}, \texttt{label}, \texttt{skor}, \texttt{latensi\_inferensi\_us}.
+\item Pesan yang tidak sesuai masuk \textbf{surat mati} (dead letter) dengan kode alasan V1--V6.
+\item Pesan kembar dibuang berdasarkan pasangan (\texttt{device\_id}, \texttt{msg\_id}).
+\item Mode \texttt{replay} dan penanda \texttt{synthetic} wajib ada supaya data tidak salah diklaim.
+\item Status kontrak: masih \alert{draf}, tanda tangan semua pihak belum ada.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Backend dan Database}
+\begin{itemize}
+\item Backend ditulis dengan \textbf{Rust (Axum)}, jalan di Railway, otomatis deploy tiap push ke GitHub.
+\item \texttt{tb\_bridge}: berlangganan data dari ThingsBoard lewat WebSocket.
+\item \texttt{iot5}: memeriksa skema, menolak/menyimpan, menghitung penerimaan (valid, ditolak, duplikat).
+\item Azure SQL menyimpan tabel inferensi, surat mati, dan peristiwa perangkat. Kunci unik (\texttt{device\_id}, \texttt{msg\_id}).
+\item Kunci operator dipakai untuk membuka data sensitif (surat mati, OTA). Kredensial hanya di variabel lingkungan Railway, tidak ada di repo.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Dashboard: Monitoring}
+\centering
+\includegraphics[width=.72\linewidth]{dashboard_monitoring.png}\par
+\footnotesize Hasil klasifikasi (\texttt{air}), latensi 733 $\mu$s, sumber \texttt{uci-100}, dan penerimaan telemetri 1 valid.
+\end{frame}
+
+\begin{frame}{Dashboard: Database Azure}
+\centering
+\includegraphics[width=.8\linewidth]{dashboard_database.png}\par
+\footnotesize Baris yang sama tersimpan di Azure SQL: perangkat \texttt{daq01}, mode \texttt{replay}, \texttt{synthetic = false}.
+\end{frame}
+
+\begin{frame}{Update OTA}
+\small
+\begin{columns}[T]
+\begin{column}{.5\textwidth}
+\begin{itemize}
+\item Halaman unggah firmware dan daftar paket di ThingsBoard sudah ada.
+\item Ada 10 keadaan OTA: IDLE, OFFERED, DOWNLOADING, VERIFYING, READY\_TO\_BOOT, REBOOTING, SELF\_TEST, CONFIRMED, FAILED, ROLLED\_BACK.
+\item \alert{Belum diuji}: OTA normal, hash salah, unduhan terputus, rollback nyata (T-OTA-01..07).
+\end{itemize}
+\end{column}
+\begin{column}{.5\textwidth}
+\includegraphics[width=\linewidth]{dashboard_ota.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Masalah yang Kami Hadapi}
+\footnotesize
+\begin{center}
+\begin{tabular}{|p{.36\textwidth}|p{.54\textwidth}|}
+\hline
+\tbh{\textbf{Masalah} & \textbf{Penyebab dan solusi}} \\ \hline
+Dashboard di Railway tidak berubah & Berkas \texttt{iot5.rs} belum di-commit, build Docker gagal. Di-commit, deploy berhasil \\ \hline
+Status ESP32 ``belum terhubung'' & Dashboard baru tidak membaca status relay. Diperbaiki, lalu ditambah denyut (heartbeat) dari HP \\ \hline
+Hasil tampil tapi tidak tersimpan di database & HP hanya kirim kunci \texttt{d1\_*}, backend hanya menyimpan kunci \texttt{iot5\_inference}. Backend sekarang mengubah kunci \texttt{d1\_*} jadi pesan inferensi \\ \hline
+Pesan masuk surat mati (V4 topik tidak didukung) & Nama perangkat \texttt{DAQ01} huruf besar, topik hanya terima huruf kecil. Nama dinormalkan jadi \texttt{daq01} \\ \hline
+Data lama bisa tertukar & Pesan baru disimpan hanya jika tiga kunci D1 punya waktu yang sama \\ \hline
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{Apa yang Kami Dapat}
+\begin{itemize}
+\item Jalur ujung ke ujung sudah jalan: ESP32-S3 $\rightarrow$ BLE $\rightarrow$ HP $\rightarrow$ ThingsBoard $\rightarrow$ backend $\rightarrow$ Azure SQL $\rightarrow$ dashboard.
+\item Validasi skema, deduplikasi, dan surat mati bekerja (terbukti dari kasus V4 tadi).
+\item Dashboard menampilkan status, hasil, tren, alarm, dan isi database.
+\item Laporan otomatis (LaTeX + gnuplot) dengan jejak SHA-256 data.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Yang Belum Selesai}
+\begin{itemize}
+\item Uji OTA dan rollback nyata (T-OTA-01..07).
+\item Topik \texttt{raw}, \texttt{health}, \texttt{alarm}, \texttt{state} belum lengkap, dan status 3 keadaan (online, offline, hilang kontak) belum penuh.
+\item Uji sesi kontinu 30 menit (I2) dan berita acara integrasi lintas kelas.
+\item Kontrak MQTT/OTA masih draf (belum ditandatangani).
+\item Mode live dengan sensor fisik.
+\item Nilai keyakinan asli hanya dari aplikasi gateway Flutter. Aplikasi relay lama hanya mengirim penanda kelas.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Kesimpulan}
+\begin{itemize}
+\item Platform sudah bisa menerima, memeriksa, menyimpan, dan menampilkan hasil inferensi dari ESP32-S3.
+\item Banyak masalah ternyata ada di sambungan antarbagian (nama, kunci pesan, deploy), bukan di model.
+\item Selanjutnya: OTA, topik lengkap, uji 30 menit, dan tanda tangan kontrak.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Istilah Teknis (1)}
+\footnotesize
+\begin{tabular}{|p{.2\textwidth}|p{.7\textwidth}|}
+\hline
+\tbh{\textbf{Istilah} & \textbf{Artinya}} \\ \hline
+\istilah{MQTT}{Protokol pesan ringan untuk IoT dengan model publish/subscribe lewat broker.}
+\istilah{QoS}{Tingkat jaminan pengiriman MQTT. QoS 1 berarti minimal sekali sampai (ada PUBACK).}
+\istilah{TLS}{Enkripsi koneksi. MQTT aman memakai port 8883.}
+\istilah{ThingsBoard}{Platform IoT cloud tempat perangkat mengirim telemetri.}
+\istilah{Backend}{Program server yang memproses dan menyimpan data.}
+\istilah{Rust, Axum}{Bahasa dan kerangka web yang dipakai untuk backend.}
+\istilah{Railway}{Layanan hosting tempat backend dan dashboard berjalan.}
+\istilah{Azure SQL}{Database SQL di cloud Microsoft.}
+\istilah{WebSocket}{Koneksi dua arah yang terus terbuka, dipakai untuk menerima data langsung.}
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Istilah Teknis (2)}
+\footnotesize
+\begin{tabular}{|p{.2\textwidth}|p{.7\textwidth}|}
+\hline
+\tbh{\textbf{Istilah} & \textbf{Artinya}} \\ \hline
+\istilah{Skema JSON}{Aturan bentuk dan isi pesan. Pesan di luar aturan ditolak.}
+\istilah{Surat mati}{Tempat menyimpan pesan yang ditolak beserta alasannya (dead letter).}
+\istilah{Deduplikasi}{Membuang pesan kembar supaya tidak tersimpan dua kali.}
+\istilah{Heartbeat}{Sinyal berkala yang menandakan perangkat masih hidup.}
+\istilah{OTA}{Over-the-air: update firmware lewat jaringan tanpa kabel USB.}
+\istilah{Rollback}{Kembali ke firmware lama bila yang baru gagal.}
+\istilah{Replay / synthetic}{Replay: data rekaman diputar ulang. Synthetic: data buatan, harus ditandai.}
+\istilah{UTC}{Waktu standar dunia yang dipakai untuk semua cap waktu.}
+\istilah{SHA-256}{Sidik jari berkas untuk memastikan data tidak berubah.}
+\end{tabular}
+\end{frame}
+\end{document}

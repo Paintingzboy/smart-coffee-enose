@@ -1,0 +1,179 @@
+\PassOptionsToPackage{table}{xcolor}
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{pembuka}
+\input{../laporan_model/build/nilai.tex}
+\title{Sistem IoT untuk Inferensi Sensor Gas}
+\subtitle{Sisi Edge: Model TinyML di ESP32-S3 (Kelas 5A)}
+\author{Kelas 5A -- Kelompok 4\\Dio Rifki Dzaky Alvaro (2042241102)\\Shauqi Athallah Putra Rizary (2042241037)}
+\institute{Teknik Instrumentasi, ITS}
+\date{Dosen: Ahmad Radhy, S.Si., M.Si.}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+
+\begin{frame}{Tujuan Tugas}
+Bikin satu sistem IoT yang utuh, dari data sampai tampilan di dashboard:
+\begin{itemize}
+\item \textbf{Kelas 5A (edge)}: latih model di Python, kecilkan (TinyML), jalankan di ESP32-S3 pakai firmware Rust.
+\item \textbf{Kelas 5C (platform)}: terima data lewat MQTT, simpan di database, tampilkan di dashboard, dan atur update firmware (OTA).
+\end{itemize}
+Aturan penting dari dosen:
+\begin{itemize}
+\item Semua angka harus bisa dilacak ke berkas keluaran.
+\item Tidak boleh ada kebocoran data (data uji tidak boleh dipakai saat latih).
+\item Hasil replay \alert{tidak boleh} diklaim sebagai akurasi gas sungguhan.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Kenapa Pakai Data D1, Bukan Sensor Sendiri?}
+\begin{itemize}
+\item Awalnya kami bikin e-nose kopi (9 sensor MQ + DHT). Perangkat kerasnya bermasalah.
+\item Dosen mengganti tugas: pakai data sekunder UCI. Kelompok kami dapat \textbf{D1}.
+\item Karena tidak ada sensor fisik, ESP32-S3 memproses sampel \emph{replay} dari rekaman UCI.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Data D1: Gas Sensor Array Under Flow Modulation}
+\small
+\begin{columns}[T]
+\begin{column}{.5\textwidth}
+\begin{itemize}
+\item 58 eksperimen, 12 kelas, 5 batch.
+\item 416 fitur (amplitudo \texttt{Alf} dan \texttt{Ahf}, siklus 1--13).
+\item Kelas: aseton, etanol, campuran dengan konsentrasi berbeda, dan udara.
+\item Sumber: UCI, DOI 10.24432/C5BG7G, lisensi CC BY 4.0.
+\end{itemize}
+\end{column}
+\begin{column}{.5\textwidth}
+\begin{tabular}{|l|c|}
+\hline
+\tbh{\textbf{Batch} & \textbf{Sampel}} \\ \hline
+day-1-morning & 19 \\ \hline
+day-2-morning & 10 \\ \hline
+day-2-afternoon & 10 \\ \hline
+day-3-morning & 11 \\ \hline
+day-4-afternoon & 8 \\ \hline
+\end{tabular}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Alur Kerja Edge}
+\centering
+\begin{tikzpicture}[node distance=7mm]
+\node[kotak] (a) {Data UCI D1};
+\node[kotak,right=of a] (b) {GroupKFold\\per batch};
+\node[kotak,right=of b] (c) {Latih\\PCA + LR};
+\node[kotak,right=of c] (d) {Kuantisasi\\int8};
+\node[kotak,below=of d] (e) {Ekspor ke\\\texttt{model.rs}};
+\node[kotak,left=of e] (f) {Uji paritas\\Python vs Rust};
+\node[kotak,left=of f] (g) {Firmware\\ESP32-S3};
+\draw[panah] (a)--(b); \draw[panah] (b)--(c); \draw[panah] (c)--(d);
+\draw[panah] (d)--(e); \draw[panah] (e)--(f); \draw[panah] (f)--(g);
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Cara Validasi Supaya Tidak Curang}
+\begin{itemize}
+\item Data sedikit dan diambil per batch, jadi dipakai \textbf{GroupKFold}: satu batch penuh jadi data uji, sisanya data latih (5 lipatan).
+\item Normalisasi dan PCA dihitung \alert{hanya dari data latih} tiap lipatan.
+\item Pembagian dibekukan di manifes uji sebelum penyetelan (commit \texttt{70300a9}).
+\item Dua model dibandingkan: \textbf{baseline} (StandardScaler + regresi logistik) dan \textbf{model utama} (StandardScaler + PCA + regresi logistik).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Hasil Model}
+\centering
+\MCVTable\par\vspace{3mm}
+\includegraphics[width=.62\linewidth]{lipatan.pdf}\par
+\footnotesize Model utama lebih baik dari baseline, tapi simpangan baku besar karena tiap batch isinya cuma 8--19 sampel.
+\end{frame}
+
+\begin{frame}{Matriks Kerancuan (int8)}
+\centering
+\includegraphics[height=.72\textheight]{kerancuan.pdf}\par
+\footnotesize \texttt{air}, \texttt{ace-1}, \texttt{ace-0.3}, \texttt{eth-0.1} terbaca bersih. Salah paling banyak di campuran yang konsentrasinya mirip.
+\end{frame}
+
+\begin{frame}{Firmware Rust di ESP32-S3}
+\begin{itemize}
+\item Ditulis dengan Rust (\texttt{esp-idf-svc}), jalan sebagai server Bluetooth bernama \texttt{D1-BLE}.
+\item HP menulis ID sampel (misal \texttt{uci-100}), ESP32-S3 menjalankan model pada sampel itu, HP membaca label dan waktu inferensinya.
+\item Sampel replay disimpan di dalam firmware, HP tidak mengirim data sensor.
+\item Bobot model hanya \textbf{8416 byte} (anggaran 12288 byte).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Hasil di Papan ESP32-S3}
+\small
+\MParityHost.\par \MParityBoard.\par\vspace{2mm}
+\centering \MHWTable\par\vspace{2mm}
+\footnotesize \MBenchCache. SHA-256 bobot: \texttt{\MModelSha}
+\end{frame}
+
+\begin{frame}{Masalah yang Kami Hadapi}
+\small
+\begin{center}
+\begin{tabular}{|p{.4\textwidth}|p{.5\textwidth}|}
+\hline
+\tbh{\textbf{Masalah} & \textbf{Solusi}} \\ \hline
+Sensor e-nose kopi bermasalah & Pindah ke data sekunder UCI D1, mode replay \\ \hline
+Bluetooth tidak bisa tersambung & Penyebabnya firmware reservasi 8 handle GATT, padahal butuh 9. Diubah ke 10, flash ulang \\ \hline
+HP terlalu banyak peran & HP hanya perantara internet. ESP32-S3 yang menghitung \\ \hline
+Status ESP32 baru ``terhubung'' setelah ada data & Aplikasi gateway kirim denyut (heartbeat) tiap 25 detik \\ \hline
+Data sedikit, hasil per lipatan naik-turun & Dilaporkan apa adanya beserta simpangan baku \\ \hline
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{Apa yang Kami Dapat}
+\begin{itemize}
+\item Model D1 int8 jalan di ESP32-S3 dengan median \textbf{866 $\mu$s} per inferensi.
+\item Hasil Python dan Rust \textbf{identik} (100 vektor, 0 beda label).
+\item Ukuran model kecil, 8416 B dari 12288 B.
+\item Jalur ESP32-S3 $\rightarrow$ Bluetooth $\rightarrow$ HP $\rightarrow$ cloud sudah jalan sampai dashboard.
+\end{itemize}
+\textbf{Belum selesai}: mode live (butuh sensor fisik), uji OTA dan rollback, uji 30 menit, tanggal unduh dataset (\texttt{[PERLU VERIFIKASI]}).
+\end{frame}
+
+\begin{frame}{Kesimpulan}
+\begin{itemize}
+\item Model sederhana (PCA + regresi logistik) cukup untuk D1 dan muat di ESP32-S3.
+\item Validasi per batch lebih jujur daripada acak, hasilnya memang lebih rendah dan tidak stabil.
+\item Hasil replay bukan akurasi mengenali gas sungguhan. Perlu uji dengan sensor fisik.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Istilah Teknis (1)}
+\footnotesize
+\begin{tabular}{|p{.2\textwidth}|p{.7\textwidth}|}
+\hline
+\tbh{\textbf{Istilah} & \textbf{Artinya}} \\ \hline
+\istilah{ESP32-S3}{Mikrokontroler dengan Wi-Fi dan Bluetooth, tempat model dijalankan.}
+\istilah{Firmware}{Program yang berjalan langsung di mikrokontroler.}
+\istilah{Rust}{Bahasa pemrograman yang aman memori, dipakai untuk firmware.}
+\istilah{TinyML}{Machine learning yang dikecilkan supaya muat dan cepat di perangkat kecil.}
+\istilah{Inferensi}{Proses model menebak kelas dari satu data baru.}
+\istilah{Kuantisasi int8}{Bobot model disimpan sebagai bilangan bulat 8 bit supaya kecil dan cepat.}
+\istilah{PCA}{Mengurangi jumlah fitur dengan merangkum yang paling berpengaruh.}
+\istilah{Regresi logistik}{Model klasifikasi sederhana yang menghitung skor tiap kelas.}
+\istilah{Baseline}{Model pembanding paling sederhana.}
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Istilah Teknis (2)}
+\footnotesize
+\begin{tabular}{|p{.2\textwidth}|p{.7\textwidth}|}
+\hline
+\tbh{\textbf{Istilah} & \textbf{Artinya}} \\ \hline
+\istilah{GroupKFold}{Validasi silang yang membagi data per kelompok (di sini per batch).}
+\istilah{Kebocoran data}{Data uji ikut terpakai saat latih, sehingga hasil terlihat terlalu bagus.}
+\istilah{Macro-F1}{Rata-rata nilai F1 semua kelas, adil untuk kelas yang jumlahnya beda.}
+\istilah{Matriks kerancuan}{Tabel yang menunjukkan kelas asli lawan kelas tebakan model.}
+\istilah{Replay / Live}{Replay: memutar ulang data rekaman. Live: membaca sensor sungguhan.}
+\istilah{BLE, GATT}{Bluetooth hemat daya. GATT adalah cara BLE menyusun layanan dan karakteristik data.}
+\istilah{Paritas}{Pembuktian hasil Python dan Rust sama persis.}
+\istilah{SHA-256}{Sidik jari berkas. Berkas berubah sedikit saja, hasilnya berubah.}
+\istilah{Manifes uji}{Daftar data uji yang dikunci sebelum penyetelan model.}
+\end{tabular}
+\end{frame}
+\end{document}
