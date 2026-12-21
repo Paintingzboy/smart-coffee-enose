@@ -1,0 +1,145 @@
+\PassOptionsToPackage{table}{xcolor}
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{pembuka}
+\title{Cara Melatih Model ML dan GroupKFold}
+\subtitle{Data UCI D1 -- Kelas 5A Kelompok 4}
+\author{Dio Rifki Dzaky Alvaro (2042241102)\\Shauqi Athallah Putra Rizary (2042241037)}
+\institute{Teknik Instrumentasi, ITS}
+\date{Dosen: Ahmad Radhy, S.Si., M.Si.}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+
+\begin{frame}{Masalah: Kenapa Tidak Bagi Data Secara Acak?}
+\begin{itemize}
+\item Kita punya 58 sampel dari 5 hari pengambilan (batch).
+\item Sampel dari hari yang sama mirip satu sama lain (sensor dan ruangannya sama).
+\item Kalau dibagi acak, sampel hari ke-1 bisa ada di data latih \alert{dan} data uji. Model seperti hafal soal, nilainya terlihat bagus padahal belum tentu bisa menebak data baru.
+\item Ini disebut \textbf{kebocoran data}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{GroupKFold: Satu Batch Utuh Jadi Soal Ujian}
+\centering
+\begin{tikzpicture}[x=1.9cm,y=-0.8cm]
+\foreach \b in {1,...,5} {\node[font=\footnotesize] at (\b,0) {Batch \b};}
+\foreach \r in {1,...,5} {
+  \node[font=\footnotesize,anchor=east] at (0.45,\r) {Putaran \r};
+  \foreach \b in {1,...,5} {
+    \ifnum\r=\b
+      \node[draw,fill=hdr,minimum width=1.6cm,minimum height=0.6cm,font=\footnotesize] at (\b,\r) {UJI};
+    \else
+      \node[draw,minimum width=1.6cm,minimum height=0.6cm,font=\footnotesize] at (\b,\r) {latih};
+    \fi
+  }
+}
+\end{tikzpicture}\par\vspace{2mm}
+\small Tiap putaran menghasilkan satu nilai. Lima nilai itu dirata-rata dan dilihat simpangan bakunya.
+\end{frame}
+
+\begin{frame}{Kenapa Nilainya Naik-Turun?}
+\small
+\begin{itemize}
+\item Tiap batch isinya cuma 8--19 sampel, jadi satu salah tebak berpengaruh besar.
+\item Ada kelas yang tidak muncul di batch uji tertentu.
+\item Hasil: Macro-F1 model utama \textbf{0,78 $\pm$ 0,14}. Angka ini lebih jujur daripada satu nilai tinggi dari pembagian acak.
+\item Normalisasi (StandardScaler) dan PCA \alert{hanya dihitung dari data latih} tiap putaran.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Alur Melatih Model di Python}
+\centering
+\begin{tikzpicture}[node distance=7mm]
+\node[kotak] (a) {1. Baca\\\texttt{features.csv}};
+\node[kotak,right=of a] (b) {2. Latih\\baseline};
+\node[kotak,right=of b] (c) {3. Cari PCA dan C\\(GroupKFold)};
+\node[kotak,right=of c] (d) {4. Latih model\\utama};
+\node[kotak,below=of d] (e) {5. Kuantisasi\\int8};
+\node[kotak,left=of e] (f) {6. Ekspor\\\texttt{model.rs}};
+\node[kotak,left=of f] (g) {7. Simpan metrik\\di \texttt{hasil/D1}};
+\draw[panah] (a)--(b); \draw[panah] (b)--(c); \draw[panah] (c)--(d);
+\draw[panah] (d)--(e); \draw[panah] (e)--(f); \draw[panah] (f)--(g);
+\end{tikzpicture}\par\vspace{2mm}
+\footnotesize Skrip: \texttt{siapkan.py}, \texttt{train\_baseline.py}, \texttt{train\_model.py}, \texttt{export\_rust.py} di \texttt{training/d1}.
+\end{frame}
+
+\begin{frame}{Isi Model: Tiga Tahap}
+\small
+\begin{center}
+\begin{tabular}{|p{.2\textwidth}|p{.6\textwidth}|}
+\hline
+\tbh{\textbf{Tahap} & \textbf{Fungsi}} \\ \hline
+StandardScaler & Menyamakan skala semua fitur (rata-rata 0, sebaran 1) \\ \hline
+PCA & Merangkum 416 fitur jadi 4 komponen yang paling berpengaruh \\ \hline
+Regresi logistik & Menghitung skor tiap dari 12 kelas, kelas tertinggi jadi hasil \\ \hline
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item Yang dipasang di ESP32-S3: PCA 4 komponen, C = 10 (hasil pencarian grid).
+\item Bobot lalu dibulatkan ke int8, ukurannya 8416 byte.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Kode Inti (dari \texttt{train\_model.py})}
+\footnotesize
+\begin{verbatim}
+estimator = make_pipeline(
+    StandardScaler(),
+    PCA(svd_solver="full"),
+    LogisticRegression(C=1.0, max_iter=2000),
+)
+cv = GroupKFold(n_splits=5)          # 5 batch -> 5 putaran
+search = GridSearchCV(estimator,
+    {"pca__n_components": [4, 8, 16],
+     "logisticregression__C": [0.1, 1.0, 10.0]},
+    cv=cv, scoring="f1_macro")
+search.fit(x, y, groups=batch)       # groups = nama batch
+\end{verbatim}
+\end{frame}
+
+\begin{frame}[fragile]{Demo Manual: Kasih 1 Data, Keluaran Disimpan di \texttt{data/D1}}
+\footnotesize
+Skrip: \texttt{training/d1/latih\_manual.py}
+\begin{verbatim}
+cd training/d1
+python latih_manual.py --exp 100            # 1 data dari dataset
+python latih_manual.py --csv sampel.csv     # 1 baris 416 angka
+python latih_manual.py --exp 100 --cari     # cari PCA dan C dulu
+\end{verbatim}
+Yang dikerjakan skrip:
+\begin{enumerate}
+\item Ambil 1 data. Kalau dari dataset, \alert{satu batch utuh milik data itu dikeluarkan dari data latih}.
+\item Latih model (PCA 4, C = 10) dari sisa data.
+\item Prediksi 1 data itu, lalu simpan hasilnya.
+\end{enumerate}
+Contoh keluaran: \texttt{Prediksi: air (indeks 8, skor 0.995); label asli: air}
+\end{frame}
+
+\begin{frame}[fragile]{Contoh Isi \texttt{data/D1/keluaran\_manual.json}}
+\scriptsize
+\begin{verbatim}
+{
+  "eksperimen": 101,
+  "batch_dikeluarkan_dari_latih": "day-1-morning",
+  "jumlah_data_latih": 39,
+  "konfigurasi": {"pca__n_components": 4,
+                  "logisticregression__C": 10.0},
+  "label_prediksi": "eth-0.1",
+  "label_idx": 9,
+  "label_asli": "eth-0.1",
+  "benar": true,
+  "skor": {"air": 0.012174, "eth-0.1": 0.941878, ... },
+  "sha256_features": "..."
+}
+\end{verbatim}
+\footnotesize Riwayat tiap percobaan juga ditambah satu baris di \texttt{keluaran\_manual.csv}.
+\end{frame}
+
+\begin{frame}{Catatan Penting}
+\begin{itemize}
+\item Keluarannya \textbf{klasifikasi}: indeks kelas (bilangan bulat 0--11) beserta skor tiap kelas.
+\item Skor model belum tentu sama dengan peluang benar yang sebenarnya.
+\item Data ini rekaman UCI (replay). Hasilnya bukan akurasi mengenali gas sungguhan.
+\item Satu percobaan manual tidak mewakili kinerja model. Kinerja diukur dari kelima putaran GroupKFold.
+\end{itemize}
+\end{frame}
+\end{document}
