@@ -7,16 +7,19 @@ dist/
 target/
 firmware/.embuild/
 firmware/workspace/
+**/firmware/.embuild/
+**/firmware/workspace/
 *.bin
 
 # Catatan pribadi (berisi token)
 CATATAN.md
 
-# Proyek lama dan data mentah UCI (1,6 GB; unduh ulang, hash di data/checksums.sha256)
-Kelas C/
-data/*/*.zip
-data/*/gas+sensor*/
+# Data mentah dan keluaran lokal
+**/data/*/*.zip
+**/data/*/gas+sensor*/
+/data/D1/keluaran_manual.*
+/kelas C/Panduan-Perbaikan-Kelas-C.html
 __pycache__/
 *.pyc
-laporan_otomatis/build/
-laporan_model/build/
+**/laporan_otomatis/build/
+**/laporan_model/build/

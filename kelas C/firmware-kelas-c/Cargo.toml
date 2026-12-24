@@ -1,0 +1,40 @@
+[package]
+name = "enose-kelas-c"
+version = "1.0.1"
+authors = ["shqat"]
+edition = "2021"
+resolver = "2"
+rust-version = "1.82"
+
+[[bin]]
+name = "enose-kelas-c"
+harness = false
+
+[profile.release]
+opt-level = "s"
+
+[profile.dev]
+debug = true
+opt-level = "z"
+
+# Dikunci ke commit yang sama dengan firmware Kelas A agar build tidak berubah sendiri.
+[patch.crates-io]
+esp-idf-sys = { git = "https://github.com/esp-rs/esp-idf.git", rev = "b3437649a49e4738210658f2c340f1823714d114" }
+esp-idf-hal = { git = "https://github.com/esp-rs/esp-idf.git", rev = "b3437649a49e4738210658f2c340f1823714d114" }
+esp-idf-svc = { git = "https://github.com/esp-rs/esp-idf.git", rev = "b3437649a49e4738210658f2c340f1823714d114" }
+
+[features]
+# Aktifkan setelah library Edge Impulse ditautkan: cargo build --release --features ei_integrated
+ei_integrated = []
+
+[dependencies]
+log        = "0.4"
+anyhow     = "1.0"
+serde      = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2       = { version = "0.10", default-features = false }
+esp-idf-hal = { version = "0.47", default-features = false }
+esp-idf-svc = { version = "0.53", features = ["critical-section", "alloc", "std"] }
+
+[build-dependencies]
+embuild = "0.33.5"

@@ -4,21 +4,21 @@
 # ── 1. Build dashboard React ───────────────────────────────────────────
 FROM node:22-alpine AS web
 WORKDIR /web
-COPY frontend/package.json frontend/package-lock.json ./
+COPY ["kelas A/frontend/package.json", "kelas A/frontend/package-lock.json", "./"]
 RUN npm ci --no-audit --no-fund
-COPY frontend/ ./
+COPY ["kelas A/frontend/", "./"]
 RUN npm run build
 
 # ── 2. Build backend Rust ──────────────────────────────────────────────
 FROM rust:1-slim-bookworm AS api
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY ["kelas A/backend/Cargo.toml", "kelas A/backend/Cargo.lock", "./"]
 # cache dependensi: build sekali dengan main kosong
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release && rm -rf src
-COPY backend/src ./src
-COPY backend/contracts ./contracts
-COPY backend/migrations ./migrations
+COPY ["kelas A/backend/src", "./src"]
+COPY ["kelas A/backend/contracts", "./contracts"]
+COPY ["kelas A/backend/migrations", "./migrations"]
 RUN touch src/main.rs && cargo build --release
 
 # ── 3. Image runtime kecil ─────────────────────────────────────────────

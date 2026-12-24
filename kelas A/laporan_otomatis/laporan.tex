@@ -1,0 +1,32 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\input{nilai.tex}
+\begin{document}
+\section*{Laporan Monitoring Gas IoT5}
+Jendela waktu UTC \ReportWindow{}. Mode \ReportMode{}.
+Seluruh sumber statistik utama memakai data nonsintetis.
+\par\noindent SHA-256 data agregat \texttt{\ReportDataHash}.
+\par\noindent SHA-256 kueri \texttt{\ReportQueryHash}.
+\section*{Kesehatan penerimaan}
+\ReportIngestion
+\ReportIngestionFigure
+\section*{Ketersediaan perangkat}
+\ReportAvailability
+\section*{Sebaran hasil inferensi}
+\ReportDistribution
+\section*{Kelatenan ujung ke ujung}
+\ReportLatency
+\ReportLatencyFigure
+\section*{Kampanye OTA}
+\ReportOTA
+\section*{Pembandingan antarperangkat}
+\ReportComparison
+\section*{Butir perlu verifikasi}
+Status ketersediaan hanya memakai jendela yang memiliki rekaman keadaan.
+Muatan tanpa penanda sintetis yang sah tercatat di surat mati dan dikeluarkan
+dari statistik. Jumlah sampel live dengan label acuan, bukti I2--I6, dan
+bukti pada Azure SQL aktual perlu dicocokkan dengan berita acara.
+\end{document}

@@ -2,7 +2,13 @@
 **/target
 **/dist
 **/.env
-firmware
-tools
-docs
+kelas A/firmware
+kelas A/tools
+kelas A/docs
+kelas A/android
+kelas A/data
+kelas A/hasil
+kelas A/laporan_*
+kelas A/presentasi
+kelas C
 *.md

@@ -1,0 +1,28 @@
+\newcommand{\MManifestCommit}{70300a9294caa080e42f5c312a0b5a0de43eaaa0}
+\newcommand{\MManifestSha}{5b95dd66176fd80d26778073c3af8e16d06583862bd76c9feca7149ce69edec2}
+\newcommand{\MModelSha}{3caf7e6197be94c248b560e913bdd53779d122d60eab428aac263aa2e7f7ba8a}
+\newcommand{\MCVTable}{\begin{tabular}{|l|l|l|}
+\hline
+\rowcolor{hdr} \textbf{Metrik} & \textbf{Baseline} & \textbf{PCA + LR int8 (dipasang)} \\
+\hline
+Macro-F1 & 0.7051 $\pm$ 0.1540 & 0.7797 $\pm$ 0.1447 \\ \hline
+Balanced accuracy & 0.7458 $\pm$ 0.1403 & 0.8066 $\pm$ 0.1353 \\ \hline
+Akurasi & 0.7530 $\pm$ 0.1608 & 0.8083 $\pm$ 0.1464 \\ \hline
+\end{tabular}}
+\newcommand{\MHWTable}{\begin{tabular}{|l|l|}
+\hline
+\rowcolor{hdr} \textbf{Besaran} & \textbf{Nilai} \\
+\hline
+Median latensi inferensi (mikrodetik) & 866 \\ \hline
+P95 (mikrodetik) & 884 \\ \hline
+Maksimum (mikrodetik) & 897 \\ \hline
+Jumlah inferensi & 1000 \\ \hline
+Pemanasan & 10 \\ \hline
+CPU (MHz, dari log boot) & 160 \\ \hline
+Parameter model (byte) & 8416 dari 12288 \\ \hline
+\end{tabular}}
+\newcommand{\MDeploy}{PCA 4 komponen, C=10.0}
+\newcommand{\MParityHost}{100 vektor, 0 selisih label, selisih skor maksimum 1.20e-07 (ambang 0.0001)}
+\newcommand{\MParityBoard}{100 vektor, 0 selisih label terhadap acuan}
+\newcommand{\MBenchCache}{setelah 10 pemanasan; cache tidak di-flush antar pengulangan}
+\newcommand{\MBenchScope}{Timer ESP32 di sekitar infer(); di luar parsing serial dan pengiriman hasil}
